@@ -1,36 +1,18 @@
-variable "IMAGE" {
-  default = "seam"
-}
-
 variable "VERSION" {
   default = "dev"
 }
+
+target "docker-metadata-action" {}
 
 group "default" {
   targets = ["image"]
 }
 
-group "validate" {
-  targets = ["lint", "test", "vulncheck"]
-}
-
-target "_validate" {
-  output = ["type=cacheonly"]
-}
-
-target "lint" {
-  inherits = ["_validate"]
-  target   = "lint"
-}
-
-target "test" {
-  inherits = ["_validate"]
-  target   = "test"
-}
-
-target "vulncheck" {
-  inherits        = ["_validate"]
-  target          = "vulncheck"
+target "validate" {
+  name            = stage
+  matrix          = { stage = ["lint", "test", "vulncheck"] }
+  target          = stage
+  output          = ["type=cacheonly"]
   no-cache-filter = ["vulncheck"]
 }
 
@@ -39,6 +21,13 @@ target "binaries" {
   args      = { VERSION = VERSION }
   platforms = ["local"]
   output    = ["type=local,dest=bin"]
+}
+
+target "release-binaries" {
+  inherits  = ["binaries"]
+  target    = "release-binaries"
+  platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"]
+  output    = ["type=local,dest=dist,platform-split=false"]
 }
 
 target "ccadb" {
@@ -50,17 +39,11 @@ target "ccadb" {
 target "image" {
   target = "image"
   args   = { VERSION = VERSION }
-  tags   = ["${IMAGE}:${VERSION}"]
+  tags   = ["seam:${VERSION}"]
 }
 
 target "release" {
-  inherits  = ["image"]
+  inherits  = ["image", "docker-metadata-action"]
   platforms = ["linux/amd64", "linux/arm64"]
   attest    = ["type=sbom", "type=provenance,mode=max"]
-}
-
-target "release-binaries" {
-  inherits  = ["binaries"]
-  platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"]
-  output    = ["type=local,dest=dist"]
 }

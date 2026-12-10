@@ -1,9 +1,6 @@
 # check=error=true
 
-ARG GO_IMAGE=dhi.io/golang:1.27.5-debian13-dev@sha256:add235f8af7655d3fe477a814b428828dbf21ed0e201953fa3785603e97ab221
-ARG STATIC_IMAGE=dhi.io/static:20250419-debian13@sha256:a8b4393a4c9022a9cd165ccb713bb5bb9cd6c847e5e93015c9b37c82cd6ef83c
-
-FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS base
+FROM --platform=$BUILDPLATFORM dhi.io/golang:1.27.5-debian13-dev@sha256:add235f8af7655d3fe477a814b428828dbf21ed0e201953fa3785603e97ab221 AS base
 WORKDIR /src
 
 FROM base AS dev
@@ -50,6 +47,11 @@ RUN --mount=type=bind,target=. \
 FROM scratch AS binaries
 COPY --link --from=build /out/seam /
 
+FROM scratch AS release-binaries
+ARG TARGETOS
+ARG TARGETARCH
+COPY --link --from=build /out/seam /seam-$TARGETOS-$TARGETARCH
+
 FROM base AS ccadb-sync
 RUN --mount=type=bind,target=. \
     --mount=type=cache,target=/go/pkg/mod \
@@ -62,6 +64,6 @@ EOF
 FROM scratch AS ccadb
 COPY --link --from=ccadb-sync /out/ccadb.json /
 
-FROM ${STATIC_IMAGE} AS image
+FROM dhi.io/static:20250419-debian13@sha256:a8b4393a4c9022a9cd165ccb713bb5bb9cd6c847e5e93015c9b37c82cd6ef83c AS image
 COPY --link --from=build /out/seam /seam
 ENTRYPOINT ["/seam"]

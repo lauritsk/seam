@@ -10,3 +10,6 @@
 !/cmd/
 !/internal/
 !/checks/
+!/LICENSE
+!/SECURITY.md
+!/.github/

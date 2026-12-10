@@ -9,20 +9,40 @@ runs checks that compare what the domain declares with what its servers actually
 result is a pass, a fail, or unknown. When seam is missing information it says so, instead
 of reporting a pass.
 
-## Requirements
+## Install
 
-Docker with Compose and Buildx. The images are built on Docker Hardened Images, so log in
-to their registry once:
+Download a binary for Linux or macOS from the
+[latest release](https://github.com/lauritsk/seam/releases/latest) and make it executable:
 
 ```sh
-docker login dhi.io
+curl -LO https://github.com/lauritsk/seam/releases/latest/download/seam-linux-amd64
+install -m 755 seam-linux-amd64 ~/.local/bin/seam
+```
+
+Or install it with Go:
+
+```sh
+go install github.com/lauritsk/seam/cmd/seam@latest
+```
+
+Or run the container image, which is built for linux/amd64 and linux/arm64:
+
+```sh
+docker run --rm ghcr.io/lauritsk/seam:0.1.0 scan example.com
+```
+
+`seam --version` prints the version you have.
+
+Every binary and image comes with a signed build provenance attestation, which proves it
+was built by this repository's release workflow. To check one, use the
+[GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify seam-linux-amd64 --repo lauritsk/seam
+gh attestation verify oci://ghcr.io/lauritsk/seam:0.1.0 --repo lauritsk/seam
 ```
 
 ## Usage
-
-```sh
-docker compose run --rm seam scan example.com
-```
 
 ```
 seam scan [flags] hostname...
@@ -126,24 +146,42 @@ examples. Use `-o json` to see the nodes, edges, and facts a scan records.
 
 ## Development
 
+Development needs only Docker with Compose and Buildx. The images are built on Docker
+Hardened Images, so log in to their registry once:
+
 ```sh
-docker compose up --watch             # rerun the tests every time a file is saved
-docker buildx bake --check            # Dockerfile build checks
-docker buildx bake validate           # linters, race-enabled tests, vulnerability scan
-docker buildx bake binaries           # build seam for this machine into ./bin
-docker buildx bake ccadb              # refresh CA data from the Common CA Database
+docker login dhi.io
+docker compose run --rm seam scan example.com # build and run this checkout
+docker compose up --watch                     # rerun the tests every time a file is saved
+docker buildx bake --check                    # Dockerfile build checks
+docker buildx bake validate                   # linters, race-enabled tests, vulnerability scan
+docker buildx bake binaries                   # build seam for this machine into ./bin
+docker buildx bake ccadb                      # refresh CA data from the Common CA Database
 ```
 
 Checks are YAML files in `checks/<id>/check.yaml`. Each one comes with test graphs in
 `checks/<id>/fixtures/` that show it passing, failing, and being unable to decide. The file
 format is documented on the `Definition` type in `internal/check`.
 
-## Publishing
+The CI workflow runs `bake --check` and `bake validate` on every push to `main` and every
+pull request, and checks that `.github/workflows/actions.lock` pins every action the
+workflows use. Run `gh actions-lock` after changing a `uses:` line. Dependabot keeps the
+actions, Go modules, and base images up to date, and a weekly workflow refreshes the CA data.
+Each of these opens a pull request. Pulling from `dhi.io` needs the secrets `DHI_USERNAME`
+and `DHI_TOKEN`, set both as Actions secrets and as Dependabot secrets.
+
+## Releasing
+
+Push a tag such as `v0.1.0`. The release workflow validates the code, pushes the image to
+`ghcr.io/lauritsk/seam` for linux/amd64 and linux/arm64 with a software bill of materials,
+and attaches binaries for Linux and macOS to a GitHub release. The image and the binaries
+get build provenance attestations, signed through Sigstore. To build the binaries locally:
 
 ```sh
-IMAGE=<registry>/seam VERSION=<version> docker buildx bake release --push
-docker buildx bake release-binaries   # binaries for every supported platform in ./dist
+VERSION=<version> docker buildx bake release-binaries   # into ./dist
 ```
 
-The release image is built for linux/amd64 and linux/arm64 and carries a software bill of
-materials and build provenance.
+## License
+
+seam is licensed under the [Apache License 2.0](LICENSE). To report a security problem,
+see [SECURITY.md](SECURITY.md).

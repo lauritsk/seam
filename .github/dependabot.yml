@@ -1,0 +1,34 @@
+version: 2
+
+registries:
+  dhi:
+    type: docker-registry
+    url: dhi.io
+    username: ${{ secrets.DHI_USERNAME }}
+    password: ${{ secrets.DHI_TOKEN }}
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 1
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 1
+    ignore:
+      - dependency-name: github.com/spf13/pflag
+        versions: [">= 1.1.0"]
+
+  - package-ecosystem: docker
+    directory: /
+    registries: [dhi]
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 1
