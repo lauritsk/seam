@@ -48,6 +48,9 @@ const (
 //   - starttls says whether the server offers STARTTLS.
 //   - When it does, the endpoint has the same TLS facts and certificate chain that [TLS]
 //     records for a web server, checked against the mail server's name.
+//   - dane_match says whether the certificate chain matches one of the mail server's
+//     usable TLSA records, described below. It is present only when the server has
+//     usable records and the TLS handshake completed.
 //
 // A TLSA record is a DNS record that names the certificate, or the public key, that a
 // server presents. DANE is the standard that uses TLSA records to protect mail: a mail
@@ -81,14 +84,15 @@ const (
 func Mail(g *graph.Graph, client *DNSClient, hostname string, timeout time.Duration) {
 	host := g.AddNode("Hostname", hostname)
 	mxKnown := collectMX(g, client, host)
+	tlsa := map[string][]*dns.TLSA{}
 	for _, server := range mailServers(g, host) {
 		// A mail server that is also a scan target already has its addresses.
 		if _, resolved := server.Value("dns_a_status"); !resolved {
 			collectAddresses(g, client, server.Key)
 		}
-		collectTLSA(g, client, server)
+		tlsa[server.Key] = collectTLSA(g, client, server)
 	}
-	collectMailServers(g, host, smtpPort, timeout)
+	collectMailServers(g, host, smtpPort, timeout, tlsa)
 	spf, evidence, known := txtRecords(g, client, host, hostname, "v=spf1", "spf_status")
 	if known {
 		host.AddFact(dnsFact("spf_records", spf, graph.FactDeclared, evidence))

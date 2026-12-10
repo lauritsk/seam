@@ -11,7 +11,8 @@
 // and the SPF, DMARC, and MTA-STS policies that protect its mail. It also connects to each
 // mail server and records whether it accepts encrypted connections and which certificate
 // it presents. A mail server can publish TLSA records in DNS that name the certificate it
-// should present, which is how DANE protects mail. Mail records those records too.
+// should present, which is how DANE protects mail. Mail records those records too, and
+// whether the certificate matches them.
 //
 // When a lookup or connection fails, the failure is recorded as a fact instead of being
 // dropped. "We tried and it failed" is different from "we never tried", and checks depend

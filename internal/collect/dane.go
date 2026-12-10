@@ -1,6 +1,11 @@
 package collect
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"crypto/sha512"
+	"crypto/x509"
+	"encoding/hex"
 	"strings"
 
 	"github.com/miekg/dns"
@@ -109,4 +114,44 @@ func daneFact(name string, value any, kind graph.FactKind, evidence string) grap
 		Name: name, Value: value, Kind: kind, Source: daneSource,
 		Tier: graph.TierPassive, Evidence: evidence,
 	}
+}
+
+// daneMatch reports whether any of the usable records matches the certificate chain a mail
+// server presented, with the server's own certificate first. A DANE-EE record must match
+// that first certificate. A DANE-TA record may match any certificate in the chain, as
+// RFC 7671, section 5.2, allows. seam sees only the certificates the server sent, so a
+// DANE-TA record for a CA certificate that the server leaves out of its chain does not
+// match.
+func daneMatch(records []*dns.TLSA, chain []*x509.Certificate) bool {
+	for _, record := range records {
+		candidates := chain
+		if record.Usage == usageDANEEndEntity {
+			candidates = chain[:1]
+		}
+		for _, certificate := range candidates {
+			if tlsaMatches(record, certificate) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tlsaMatches reports whether the record matches one certificate, using the record's
+// selector and matching type.
+func tlsaMatches(record *dns.TLSA, certificate *x509.Certificate) bool {
+	selected := certificate.Raw
+	if record.Selector == selectorPublicKey {
+		selected = certificate.RawSubjectPublicKeyInfo
+	}
+	switch record.MatchingType {
+	case matchingSHA256:
+		sum := sha256.Sum256(selected)
+		selected = sum[:]
+	case matchingSHA512:
+		sum := sha512.Sum512(selected)
+		selected = sum[:]
+	}
+	want, err := hex.DecodeString(record.Certificate)
+	return err == nil && bytes.Equal(selected, want)
 }
