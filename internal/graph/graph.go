@@ -15,6 +15,9 @@ package graph
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
+	"reflect"
+	"slices"
 	"sort"
 	"time"
 
@@ -222,6 +225,28 @@ func (g *Graph) Snapshot() Snapshot {
 		return snapshot.Edges[i].ID < snapshot.Edges[j].ID
 	})
 	return snapshot
+}
+
+// Merge adds the nodes, edges, facts, and evidence of other to g. A node keeps a fact from
+// other only if it does not already have one with the same name, value, kind, and source,
+// so merging two scans that looked up the same parent domain does not repeat its facts.
+func (g *Graph) Merge(other *Graph) {
+	for _, source := range other.nodes {
+		node := g.AddNode(source.Type, source.Key)
+		for _, fact := range source.Facts {
+			duplicate := slices.ContainsFunc(node.Facts, func(existing Fact) bool {
+				return existing.Name == fact.Name && existing.Kind == fact.Kind &&
+					existing.Source == fact.Source && reflect.DeepEqual(existing.Value, fact.Value)
+			})
+			if !duplicate {
+				node.Facts = append(node.Facts, fact)
+			}
+		}
+	}
+	for _, edge := range other.edges {
+		g.AddEdge(g.nodes[edge.From], edge.Type, g.nodes[edge.To])
+	}
+	maps.Copy(g.blobs, other.blobs)
 }
 
 // AddFact appends a fact to the node. The fact must have a Name, a Kind, and a Source.

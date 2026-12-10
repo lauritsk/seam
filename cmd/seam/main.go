@@ -32,7 +32,8 @@
 //
 // Scanning sends ordinary DNS queries, completes one TLS handshake per address, and fetches
 // the MTA-STS policy file if the domain announces one: the same traffic a browser or a
-// sending mail server would cause.
+// sending mail server would cause. seam scans up to 8 hostnames at a time, with at most one
+// TLS handshake to the same IP address at once.
 //
 // The exit status is 0 when no check failed, 1 when seam could not run, and 2 when at
 // least one check failed. With -baseline, the status is 2 only when a check fails that did
@@ -50,6 +51,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/miekg/dns"
@@ -63,9 +65,11 @@ import (
 )
 
 const (
-	maxTargets       = 64
-	resolverFallback = "1.1.1.1:53"
-	usage            = "usage: seam scan [-all] [-baseline file] [-resolver host:port] " +
+	maxTargets = 64
+	// maxParallelTargets keeps a large scan from opening hundreds of connections at once.
+	maxParallelTargets = 8
+	resolverFallback   = "1.1.1.1:53"
+	usage              = "usage: seam scan [-all] [-baseline file] [-resolver host:port] " +
 		"[-timeout 5s] [-json file] [-html file] hostname..."
 )
 
@@ -181,23 +185,29 @@ func systemResolver() string {
 	return net.JoinHostPort(config.Servers[0], config.Port)
 }
 
-// shortcut: targets are scanned one after another. Scan them concurrently, with a limit,
-// once scans regularly cover more than a handful of hosts.
+// scanTargets collects each target into its own graph, in parallel, then merges the graphs
+// and runs the checks over the result.
 func scanTargets(targets []string, resolver string, timeout time.Duration) (report.Scan, error) {
 	loaded, err := check.Load(checks.Files)
 	if err != nil {
 		return report.Scan{}, fmt.Errorf("load checks: %w", err)
 	}
 	scan := report.Scan{Targets: targets, StartedAt: time.Now().UTC()}
-	g := graph.New()
 	client := &collect.DNSClient{Server: resolver, Timeout: timeout}
-	for _, target := range targets {
-		g.AddNode("Hostname", target).AddFact(graph.Fact{
-			Name: "scan_target", Value: true, Kind: graph.FactDeclared, Source: "input",
+	graphs := make([]*graph.Graph, len(targets))
+	slots := make(chan struct{}, maxParallelTargets)
+	var wait sync.WaitGroup
+	for index, target := range targets {
+		wait.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			graphs[index] = scanTarget(client, target, timeout)
 		})
-		collect.DNS(g, client, target)
-		collect.TLS(g, target, timeout)
-		collect.Mail(g, client, target, timeout)
+	}
+	wait.Wait()
+	g := graph.New()
+	for _, part := range graphs {
+		g.Merge(part)
 	}
 	derive.EffectiveCAA(g)
 	scan.Findings, err = check.Run(g, loaded)
@@ -206,6 +216,18 @@ func scanTargets(targets []string, resolver string, timeout time.Duration) (repo
 	}
 	scan.Graph = g.Snapshot()
 	return scan, nil
+}
+
+// scanTarget runs every collector for one hostname and returns what they found.
+func scanTarget(client *collect.DNSClient, target string, timeout time.Duration) *graph.Graph {
+	g := graph.New()
+	g.AddNode("Hostname", target).AddFact(graph.Fact{
+		Name: "scan_target", Value: true, Kind: graph.FactDeclared, Source: "input",
+	})
+	collect.DNS(g, client, target)
+	collect.TLS(g, target, timeout)
+	collect.Mail(g, client, target, timeout)
+	return g
 }
 
 func printSummary(scan report.Scan, all bool, compared bool, added, removed []string) {

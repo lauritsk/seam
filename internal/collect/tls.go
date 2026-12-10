@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,6 +21,10 @@ const (
 	tlsPort             = "443"
 	maxAddressesPerHost = 16
 )
+
+// addressLocks holds a mutex for each IP address, so that scans running in parallel make
+// at most one TLS handshake to the same server at a time.
+var addressLocks sync.Map
 
 // TLS connects to port 443 on every address the hostname resolves to and records what each
 // server presents: the TLS version, the cipher suite, and the certificate chain. It sends
@@ -66,7 +71,10 @@ func resolvedAddresses(g *graph.Graph, host *graph.Node) []*graph.Node {
 }
 
 func collectEndpoint(g *graph.Graph, host *graph.Node, address *graph.Node, timeout time.Duration) {
+	lock, _ := addressLocks.LoadOrStore(address.Key, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
 	state, err := handshake(address.Key, host.Key, timeout)
+	lock.(*sync.Mutex).Unlock()
 	if errors.Is(err, syscall.ENETUNREACH) && strings.Contains(address.Key, ":") {
 		skipped := address.Key + ": this machine has no IPv6 route"
 		host.AddFact(tlsFact("tls_skipped", skipped, graph.FactObserved, ""))

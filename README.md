@@ -55,7 +55,8 @@ every failure counts as new.
 
 A scan sends ordinary DNS queries, completes one TLS handshake per address, and fetches the
 MTA-STS policy file if the domain announces one. That is the same traffic a browser or a
-sending mail server would cause.
+sending mail server would cause. seam scans up to 8 hostnames at a time, with at most one
+TLS handshake to the same IP address at once.
 
 ## Checks
 
