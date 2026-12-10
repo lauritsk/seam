@@ -34,10 +34,10 @@
 //	-html file
 //		Write a self-contained HTML report.
 //
-// Scanning sends ordinary DNS queries, completes one TLS handshake per address, and fetches
-// the MTA-STS policy file if the domain announces one: the same traffic a browser or a
-// sending mail server would cause. seam scans up to 8 hostnames at a time, with at most one
-// TLS handshake to the same IP address at once.
+// Scanning sends ordinary DNS queries, completes one TLS handshake per address, requests the
+// home page over HTTP and HTTPS, and fetches the MTA-STS policy file if the domain announces
+// one: the same traffic a browser or a sending mail server would cause. seam scans up to 8
+// hostnames at a time, with at most one TLS handshake to the same IP address at once.
 //
 // The exit status is 0 when no check failed, 1 when seam could not run, and 2 when at
 // least one check failed. With -baseline, the status is 2 only when a check fails that did
@@ -286,6 +286,7 @@ func scanTarget(client *collect.DNSClient, target string, timeout time.Duration)
 	})
 	collect.DNS(g, client, target)
 	collect.TLS(g, target, timeout)
+	collect.HTTP(g, target, timeout)
 	collect.Mail(g, client, target, timeout)
 	return g
 }

@@ -1,0 +1,20 @@
+id: http-no-https-redirect
+version: 1
+title: Site answers over plain HTTP instead of redirecting to HTTPS
+match:
+  - { var: h, type: Hostname }
+  - { var: site, from: h, edge: HAS_WEBSITE, type: Website }
+requires:
+  - site.plain_http_content
+  - site.http_status
+when: site.plain_http_content == true
+severity: medium
+finding_key: [h]
+explain: >-
+  http://{{.h.key}}/ answers with "{{.site.http_status}}" instead of redirecting to HTTPS.
+  Visitors who type the name or follow an old link use an unencrypted connection, which
+  anyone on their network can read or change.
+fix:
+  - >-
+    Redirect every http:// request for {{.h.key}} to the same address on https://, with a
+    301 status.

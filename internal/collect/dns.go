@@ -4,7 +4,9 @@
 // [DNS] reads the hostname's addresses, any CNAME chain that leads to them, and the CAA
 // records that say which certificate authorities (CAs) may issue certificates for it. [TLS]
 // connects to each address, records the certificate chain the server presents, and names
-// the CA that issued it using data from the Common CA Database (CCADB). [Mail] records the
+// the CA that issued it using data from the Common CA Database (CCADB). [HTTP] records
+// whether the site redirects plain HTTP to HTTPS and tells browsers to keep using HTTPS.
+// [Mail] records the
 // hostname's mail servers and the DMARC and MTA-STS policies that protect its mail.
 //
 // When a lookup or connection fails, the failure is recorded as a fact instead of being

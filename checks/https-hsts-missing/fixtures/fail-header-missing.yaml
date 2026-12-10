@@ -1,0 +1,6 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com }
+  - { var: site, type: Website, key: example.com, facts: { hsts: '' } }
+edges:
+  - [h, HAS_WEBSITE, site]
+expect: [fail]

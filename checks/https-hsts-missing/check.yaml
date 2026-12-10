@@ -1,0 +1,20 @@
+id: https-hsts-missing
+version: 1
+title: HTTPS site does not tell browsers to always use HTTPS
+match:
+  - { var: h, type: Hostname }
+  - { var: site, from: h, edge: HAS_WEBSITE, type: Website }
+requires:
+  - site.hsts
+when: >-
+  !site.hsts.matches(r'(?i)max-age\s*=\s*"?[1-9]')
+severity: low
+finding_key: [h]
+explain: >-
+  https://{{.h.key}}/ sends no Strict-Transport-Security header with a max-age above zero,
+  so browsers do not remember to use HTTPS. A later visit that starts over plain HTTP can be
+  intercepted before the redirect to HTTPS happens.
+fix:
+  - >-
+    Send "Strict-Transport-Security: max-age=31536000" on every HTTPS response from
+    {{.h.key}}, and add includeSubDomains once every subdomain supports HTTPS.

@@ -54,8 +54,9 @@ With `-baseline`, seam marks new failures, lists failures that went away, and ex
 status 2 only when there is a new failure. On the first run the file does not exist yet, so
 every failure counts as new.
 
-A scan sends ordinary DNS queries, completes one TLS handshake per address, and fetches the
-MTA-STS policy file if the domain announces one. That is the same traffic a browser or a
+A scan sends ordinary DNS queries, completes one TLS handshake per address, requests the
+home page over HTTP and HTTPS, and fetches the MTA-STS policy file if the domain announces
+one. That is the same traffic a browser or a
 sending mail server would cause. seam scans up to 8 hostnames at a time, with at most one
 TLS handshake to the same IP address at once.
 
@@ -67,6 +68,8 @@ TLS handshake to the same IP address at once.
 | `tls-cert-hostname-mismatch` | The live certificate does not cover the hostname. |
 | `tls-cert-expires-soon` | The live certificate has expired or expires within 14 days. |
 | `dns-cname-target-missing` | A hostname is a CNAME alias of a name that does not exist. |
+| `http-no-https-redirect` | The site answers over plain HTTP instead of redirecting to HTTPS. |
+| `https-hsts-missing` | The HTTPS site does not tell browsers to always use HTTPS (HSTS). |
 | `mail-dmarc-missing` | A domain receives mail but publishes no DMARC policy. |
 | `mta-sts-policy-unavailable` | MTA-STS is announced, but its policy file cannot be fetched. |
 | `mta-sts-mx-not-listed` | An enforced MTA-STS policy leaves out one of the mail servers. |
