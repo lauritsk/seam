@@ -209,17 +209,41 @@ First refresh the CA data, which is built into seam, and commit it if it changed
 docker buildx bake ccadb
 ```
 
-Then push a tag such as `v0.1.0` on a commit that passed CI. The release workflow:
+Release Please uses [Conventional Commits](https://www.conventionalcommits.org/) on
+`main` to propose a version and update `CHANGELOG.md` in a release pull request.
+Check the proposed version and changelog, then merge the pull request after CI passes.
+Release Please publishes a GitHub release with a tag such as `v0.1.0`. The
+`release` workflow starts when the release is published. It builds from the tag and
+does the following.
 
-- Pushes the image to `ghcr.io/lauritsk/seam` for linux/amd64 and linux/arm64, tagged
-  `0.1.0`, `0.1`, and `latest`, with a list of the software it contains (an SBOM).
-- Attaches the binaries to a GitHub release with generated release notes.
-- Signs the image and each binary, as described in [Install](#install).
+- Pushes the image to `ghcr.io/lauritsk/seam` for `linux/amd64` and `linux/arm64`
+  with a software bill of materials (SBOM). For `v0.1.0`, the image tags are
+  `0.1.0`, `0.1`, and `latest`.
+- Attaches the binaries to the GitHub release.
+- Attests the image and each binary so users can verify where they were built.
+  See [Install](#install).
 
-To build the release binaries locally:
+### Set up Release Please
+
+1. Create a private GitHub App with webhooks disabled. Under repository permissions,
+   give it **Read and write** access to **Contents** and **Pull requests**.
+   [Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+2. Install the App on this repository only. Copy the App's **Client ID** and generate
+   a private key. [Installing a GitHub App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app)
+3. In the repository's **Settings → Secrets and variables → Actions**, add the client
+   ID as the `RELEASE_APP_CLIENT_ID` variable and the full PEM file contents as the
+   `RELEASE_APP_PRIVATE_KEY` secret.
+
+The workflow uses the private key to create a short-lived token scoped to this
+repository. It revokes the token when the job ends.
+
+### Build release binaries locally
+
+Set `VERSION` to the version without the `v` prefix. Docker Bake writes the binaries
+to `dist/`.
 
 ```sh
-VERSION=<version> docker buildx bake release-binaries   # into ./dist
+VERSION=0.1.0 docker buildx bake release-binaries
 ```
 
 ## License
