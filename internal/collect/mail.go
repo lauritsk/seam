@@ -22,7 +22,8 @@ const (
 )
 
 // Mail records how the hostname receives mail and how it protects it: its mail servers
-// (MX records), its SPF records, its DMARC policy, and its MTA-STS policy.
+// (MX records), its SPF records, its DMARC policy, and its MTA-STS policy. It also connects
+// to each mail server to see whether it accepts encrypted connections.
 //
 // SPF lists the servers allowed to send mail as the hostname. Unlike DMARC, it has no
 // fallback to a parent domain, so Mail reads only the hostname's own records.
@@ -35,9 +36,30 @@ const (
 // the mail servers its policy lists. A DNS record announces the policy, and the policy
 // itself is a file served over HTTPS. When the record is present, Mail fetches the file
 // and records which of the hostname's mail servers the policy leaves out.
+//
+// Mail servers accept mail on port 25 as plain text, and STARTTLS is the command a sending
+// server uses to switch the connection to TLS. Mail connects to each mail server, up to 8
+// servers and 4 addresses for each, and sends STARTTLS. It sends no mail. Each connection
+// becomes an Endpoint node, linked from the mail server's Hostname node by a
+// HAS_MAIL_ENDPOINT edge. The endpoint records these facts:
+//
+//   - smtp_status is "ok", or "error: ..." when the connection failed, for example because
+//     the network blocks port 25.
+//   - starttls says whether the server offers STARTTLS.
+//   - When it does, the endpoint has the same TLS facts and certificate chain that [TLS]
+//     records for a web server, checked against the mail server's name.
+//
+// Mail reads the mail servers' addresses through client, the same way [DNS] does.
 func Mail(g *graph.Graph, client *DNSClient, hostname string, timeout time.Duration) {
 	host := g.AddNode("Hostname", hostname)
 	mxKnown := collectMX(g, client, host)
+	for _, server := range mailServers(g, host) {
+		// A mail server that is also a scan target already has its addresses.
+		if _, resolved := server.Value("dns_a_status"); !resolved {
+			collectAddresses(g, client, server.Key)
+		}
+	}
+	collectMailServers(g, host, smtpPort, timeout)
 	spf, evidence, known := txtRecords(g, client, host, hostname, "v=spf1", "spf_status")
 	if known {
 		host.AddFact(dnsFact("spf_records", spf, graph.FactDeclared, evidence))
