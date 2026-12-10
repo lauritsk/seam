@@ -147,6 +147,7 @@ contacts no one but the domain's own servers and your DNS resolver.
 | `tls-version-differs-across-endpoints` | Two servers for one hostname offer different best TLS versions. |
 | `tls-cert-ca-differs-across-endpoints` | Two servers for one hostname present certificates from different CAs. |
 | `dns-cname-target-missing` | A hostname is a CNAME alias of a name that does not exist. |
+| `dns-cname-takeover` | A hostname points to a site at a hosting service that nobody has claimed. |
 | `http-no-https-redirect` | The site answers over plain HTTP instead of redirecting to HTTPS. |
 | `https-hsts-missing` | The HTTPS site does not tell browsers to always use HTTPS (HSTS). |
 | `mail-spf-missing` | A domain receives mail but publishes no SPF record. |
@@ -162,6 +163,14 @@ domain. SPF lists the servers allowed to send mail for a domain. DMARC tells rec
 servers what to do with mail that falsely claims to come from a domain. MTA-STS tells
 sending mail servers to deliver a domain's mail only over TLS, and only to the mail servers
 its policy lists.
+
+A subdomain takeover happens when a hostname still points to a hosting service after its
+site there was deleted, so anyone can claim the name at the service and serve their own
+content on the hostname. `dns-cname-takeover` looks for this at AWS S3, Bitbucket,
+HatenaBlog, Help Scout, and Surge.sh. For a hostname that points to one of them, seam reads
+the first 64 KiB of the home page and looks for the text the service shows when nobody has
+claimed the name. The list of services and their text comes from
+[can-i-take-over-xyz](https://github.com/EdOverflow/can-i-take-over-xyz).
 
 By default, seam lists only failures and unknown results. An unknown result explains what
 was missing, for example a TLS handshake that failed.
