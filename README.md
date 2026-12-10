@@ -47,9 +47,16 @@ gh attestation verify oci://ghcr.io/lauritsk/seam:0.1.0 --repo lauritsk/seam
 
 ```
 seam scan [flags] hostname...
+seam scan [flags] -
 ```
 
-Flags may come before or after the hostnames, and `seam scan --help` lists them.
+Flags may come before or after the hostnames, and `seam scan --help` lists them. With `-`
+instead of hostnames, seam reads them from standard input, one per line or separated by
+spaces, so you can pipe in the output of another tool:
+
+```sh
+subfinder -silent -d example.com | seam scan -
+```
 
 | Flag | Description |
 | --- | --- |
@@ -57,8 +64,9 @@ Flags may come before or after the hostnames, and `seam scan --help` lists them.
 | `--baseline file` | Compare with an earlier scan saved as JSON. Only new failures change the exit status. |
 | `--checks directory` | Also run your own checks. See [Writing checks](#writing-checks). |
 | `--ct` | Also scan subdomains found in Certificate Transparency logs. See below. |
+| `--fail-on severity` | Exit with status 1 only for failures of at least this severity. Defaults to `info`, which counts every failure. |
 | `-o`, `--output format[=file]` | Write `text` (the default), `json`, or `html`. Repeat it for several outputs. |
-| `--resolver host:port` | DNS resolver to query. Defaults to the first resolver in `/etc/resolv.conf`. |
+| `--resolver host[:port]` | DNS resolver to query, on port 53 unless you give one. Defaults to the first resolver in `/etc/resolv.conf`. |
 | `--timeout duration` | Time limit for each DNS query, TLS handshake, and web request. Defaults to 5s, at most 1m. |
 
 Without `=file`, an output goes to standard output, so `seam scan -o json example.com | jq`
@@ -72,7 +80,13 @@ seam scan -o text -o html=report.html example.com
 
 seam exits with status 0 when no check failed, 1 when at least one check failed, and 2 when
 it could not run, so it can alert you from cron or CI. Unknown results do not change the
-exit status.
+exit status. To be alerted only for more serious problems, give the lowest severity that
+should count with `--fail-on`. The severities, from lowest to highest, are `info`, `low`,
+`medium`, `high`, and `critical`:
+
+```sh
+seam scan --fail-on medium example.com
+```
 
 For scheduled scans, compare each run with the previous one, so you are alerted once when
 something breaks instead of on every run:

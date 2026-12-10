@@ -42,7 +42,9 @@ const (
 	maxCELCost = 100_000
 )
 
-var severityRank = map[string]int{"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+// Severities lists the severities a check can have, from least to most severe. Callers
+// must not change it.
+var Severities = []string{"info", "low", "medium", "high", "critical"}
 
 var resultRank = map[string]int{ResultFail: 0, ResultUnknown: 1, ResultPass: 2}
 
@@ -185,7 +187,7 @@ func validate(definition Definition) (map[string]int, error) {
 	if definition.Version < 1 {
 		return nil, fmt.Errorf("version must be at least 1")
 	}
-	if _, known := severityRank[definition.Severity]; !known {
+	if !slices.Contains(Severities, definition.Severity) {
 		return nil, fmt.Errorf("unknown severity %q", definition.Severity)
 	}
 	if len(definition.Match) == 0 || len(definition.Match) > maxSteps {
@@ -320,8 +322,8 @@ func findingLess(left Finding, right Finding) bool {
 	if resultRank[left.Result] != resultRank[right.Result] {
 		return resultRank[left.Result] < resultRank[right.Result]
 	}
-	if severityRank[left.Severity] != severityRank[right.Severity] {
-		return severityRank[left.Severity] > severityRank[right.Severity]
+	if left.Severity != right.Severity {
+		return slices.Index(Severities, left.Severity) > slices.Index(Severities, right.Severity)
 	}
 	return left.Key < right.Key
 }

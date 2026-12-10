@@ -9,10 +9,12 @@
 // Usage:
 //
 //	seam scan [flags] hostname...
+//	seam scan [flags] -
 //	seam --version
 //
-// The scan command checks each hostname and reports what it found. The --version flag
-// prints the version of seam.
+// The scan command checks each hostname and reports what it found. Given - instead of
+// hostnames, it reads them from standard input, separated by spaces or new lines, so
+// another tool can pipe them in. The --version flag prints the version of seam.
 //
 // Flags may come before or after the hostnames. The flags are:
 //
@@ -32,15 +34,18 @@
 //		logs list, up to 64 hostnames in all. These public logs record every certificate
 //		that trusted certificate authorities issue. seam asks crt.sh, or Cert Spotter if
 //		crt.sh does not answer, so those services learn which domains you scan.
+//	--fail-on severity
+//		Exit with status 1 only when a failed check has at least this severity: info,
+//		low, medium, high, or critical. The default, info, counts every failure.
 //	-o, --output format[=file]
 //		Write the results in this format: text (the default), json, or html. Without
 //		=file the output goes to standard output. Repeat the flag to write several
 //		formats, at most one of them to standard output. The json format holds the
 //		findings, the full graph, and the raw evidence. The html format is a
 //		self-contained page.
-//	--resolver host:port
-//		Query this DNS resolver. The default is the first resolver in
-//		/etc/resolv.conf, or 1.1.1.1:53 if there is none.
+//	--resolver host[:port]
+//		Query this DNS resolver. The port defaults to 53. The default resolver is the
+//		first one in /etc/resolv.conf, or 1.1.1.1:53 if there is none.
 //	--timeout duration
 //		Time limit for each DNS query, TLS handshake, and web request. The default is 5s,
 //		and the maximum is 1m.
@@ -55,7 +60,9 @@
 //
 // The exit status is 0 when no check failed, 1 when at least one check failed, and 2 when
 // seam could not run. With --baseline, the status is 1 only when a check fails that did not
-// fail in the baseline. Unknown results do not change the exit status.
+// fail in the baseline. With --fail-on, only failures of at least that severity count, and
+// with both flags, only new ones of at least that severity. Unknown results do not change the
+// exit status.
 package main
 
 import (
@@ -87,10 +94,13 @@ import (
 
 const (
 	maxTargets = 64
+	// maxInput is the most seam reads from standard input. It is far more than 64
+	// hostnames need, and keeps a mistaken pipe from filling memory.
+	maxInput = 1 << 20
 	// maxParallelTargets keeps a large scan from opening hundreds of connections at once.
 	maxParallelTargets = 8
 	resolverFallback   = "1.1.1.1:53"
-	usage              = "usage: seam scan [flags] hostname..."
+	usage              = "usage: seam scan [flags] hostname...\n       seam scan [flags] -"
 )
 
 // version is the release version of seam, such as "0.1.0". Release builds set it with
@@ -157,8 +167,12 @@ func run(arguments []string) error {
 	if err := writeOutputs(options.outputs, scan, text); err != nil {
 		return err
 	}
-	if len(added) > 0 {
-		return errChecksFailed
+	threshold := slices.Index(check.Severities, options.failOn)
+	for _, finding := range scan.Findings {
+		if slices.Contains(added, finding.Key) &&
+			slices.Index(check.Severities, finding.Severity) >= threshold {
+			return errChecksFailed
+		}
 	}
 	return nil
 }
@@ -168,6 +182,7 @@ type options struct {
 	baselinePath    string
 	checksDirectory string
 	ct              bool
+	failOn          string
 	outputs         []string
 	resolver        string
 	timeout         time.Duration
@@ -189,21 +204,39 @@ func parseFlags(arguments []string) (options, []string, error) {
 	flags.BoolVar(&chosen.ct, "ct", false,
 		"also scan subdomains found in Certificate Transparency logs, "+
 			"from crt.sh or Cert Spotter")
+	flags.StringVar(&chosen.failOn, "fail-on", "info",
+		"exit with status 1 only for failures of at least this `severity`: "+
+			strings.Join(check.Severities, ", "))
 	flags.StringArrayVarP(&chosen.outputs, "output", "o", []string{"text"},
 		"write `format[=file]`, one of text, json, or html; repeatable")
 	flags.StringVar(&chosen.resolver, "resolver", "",
-		"query the DNS resolver at `host:port` (default from /etc/resolv.conf)")
+		"query the DNS resolver at `host[:port]` (default from /etc/resolv.conf)")
 	flags.DurationVar(&chosen.timeout, "timeout", 5*time.Second,
 		"time limit for each DNS query, TLS handshake, and web request, at most 1m")
 	if err := flags.Parse(arguments); err != nil {
 		return options{}, nil, err
 	}
-	targets, err := parseTargets(flags.Args())
+	names := flags.Args()
+	if slices.Equal(names, []string{"-"}) {
+		input, err := io.ReadAll(io.LimitReader(os.Stdin, maxInput))
+		if err != nil {
+			return options{}, nil, fmt.Errorf("read hostnames from standard input: %w", err)
+		}
+		names = strings.Fields(string(input))
+	}
+	targets, err := parseTargets(names)
 	if err != nil {
 		return options{}, nil, err
 	}
 	if chosen.timeout <= 0 || chosen.timeout > time.Minute {
 		return options{}, nil, errors.New("--timeout must be greater than 0 and at most 1m")
+	}
+	if !slices.Contains(check.Severities, chosen.failOn) {
+		return options{}, nil, fmt.Errorf("--fail-on must be one of %s",
+			strings.Join(check.Severities, ", "))
+	}
+	if _, _, err := net.SplitHostPort(chosen.resolver); chosen.resolver != "" && err != nil {
+		chosen.resolver = net.JoinHostPort(chosen.resolver, "53")
 	}
 	return chosen, targets, checkOutputs(chosen.outputs)
 }

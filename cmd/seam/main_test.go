@@ -64,3 +64,19 @@ func TestHostnamesUnder(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// Goal: a resolver given without a port must still be reachable on port 53.
+// Method: parse --resolver values with and without a port.
+func TestParseFlags(t *testing.T) {
+	resolvers := map[string]string{
+		"1.1.1.1":         "1.1.1.1:53",
+		"9.9.9.9:5353":    "9.9.9.9:5353",
+		"2606:4700::1111": "[2606:4700::1111]:53",
+	}
+	for given, want := range resolvers {
+		chosen, _, err := parseFlags([]string{"--resolver", given, "example.com"})
+		if err != nil || chosen.resolver != want {
+			t.Errorf("--resolver %s: got %q, %v, want %q", given, chosen.resolver, err, want)
+		}
+	}
+}
