@@ -42,9 +42,16 @@ var addressLocks sync.Map
 //
 // TLS reads the addresses from the graph, so call [DNS] for the hostname first.
 func TLS(g *graph.Graph, hostname string, timeout time.Duration) {
+	collectTLS(g, hostname, tlsPort, timeout)
+}
+
+// collectTLS does the work of [TLS]. It connects to each address on port, which [TLS] sets
+// to 443, and records the port in each Endpoint node's key. Tests pass the port of a
+// local server.
+func collectTLS(g *graph.Graph, hostname string, port string, timeout time.Duration) {
 	host := g.AddNode("Hostname", hostname)
 	for _, address := range resolvedAddresses(g, host) {
-		collectEndpoint(g, host, address, timeout)
+		collectEndpoint(g, host, address, port, timeout)
 	}
 }
 
@@ -70,17 +77,19 @@ func resolvedAddresses(g *graph.Graph, host *graph.Node) []*graph.Node {
 	return nil
 }
 
-func collectEndpoint(g *graph.Graph, host *graph.Node, address *graph.Node, timeout time.Duration) {
+func collectEndpoint(
+	g *graph.Graph, host *graph.Node, address *graph.Node, port string, timeout time.Duration,
+) {
 	lock, _ := addressLocks.LoadOrStore(address.Key, &sync.Mutex{})
 	lock.(*sync.Mutex).Lock()
-	state, err := handshake(address.Key, host.Key, timeout)
+	state, err := handshake(address.Key, port, host.Key, timeout)
 	lock.(*sync.Mutex).Unlock()
 	if errors.Is(err, syscall.ENETUNREACH) && strings.Contains(address.Key, ":") {
 		skipped := address.Key + ": this machine has no IPv6 route"
 		host.AddFact(tlsFact("tls_skipped", skipped, graph.FactObserved, ""))
 		return
 	}
-	endpoint := g.AddNode("Endpoint", address.Key+"|"+tlsPort+"|tcp|"+host.Key)
+	endpoint := g.AddNode("Endpoint", address.Key+"|"+port+"|tcp|"+host.Key)
 	g.AddEdge(host, "HAS_ENDPOINT", endpoint)
 	g.AddEdge(endpoint, "AT_IP", address)
 	if err != nil {
@@ -113,10 +122,10 @@ func recordTLS(g *graph.Graph, endpoint *graph.Node, state tls.ConnectionState, 
 }
 
 func handshake(
-	address string, serverName string, timeout time.Duration,
+	address string, port string, serverName string, timeout time.Duration,
 ) (tls.ConnectionState, error) {
 	dialer := &net.Dialer{Timeout: timeout}
-	connection, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(address, tlsPort),
+	connection, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(address, port),
 		inspectionConfig(serverName))
 	if err != nil {
 		return tls.ConnectionState{}, err
