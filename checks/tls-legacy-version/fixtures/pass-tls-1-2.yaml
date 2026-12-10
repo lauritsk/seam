@@ -1,0 +1,8 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com }
+  - { var: ep, type: Endpoint, key: 192.0.2.1|443|tcp|example.com, facts: { tls_version: TLS 1.2 } }
+  - { var: ip, type: IP, key: 192.0.2.1 }
+edges:
+  - [h, HAS_ENDPOINT, ep]
+  - [ep, AT_IP, ip]
+expect: [pass]

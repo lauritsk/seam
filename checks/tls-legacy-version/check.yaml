@@ -1,0 +1,20 @@
+id: tls-legacy-version
+version: 1
+title: Server offers nothing newer than TLS 1.1
+match:
+  - { var: h, type: Hostname }
+  - { var: ep, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+  - { var: ip, from: ep, edge: AT_IP, type: IP }
+requires:
+  - ep.tls_version
+when: ep.tls_version in ["TLS 1.0", "TLS 1.1"]
+severity: medium
+finding_key: [h]
+explain: >-
+  The best TLS version the server at {{.ip.key}} offers for {{.h.key}} is
+  {{.ep.tls_version}}. Current browsers refuse TLS 1.0 and 1.1, so they cannot open the
+  site from that server.
+fix:
+  - >-
+    Turn on TLS 1.2 and TLS 1.3 on the server at {{.ip.key}}, or remove {{.ip.key}} from
+    the DNS records of {{.h.key}} if that server no longer hosts it.

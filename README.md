@@ -118,6 +118,7 @@ contacts no one but the domain's own servers and your DNS resolver.
 | `caa-live-cert-ca-not-permitted` | The live certificate's CA is not allowed by CAA records. |
 | `tls-cert-hostname-mismatch` | The live certificate does not cover the hostname. |
 | `tls-cert-expires-soon` | The live certificate has expired or expires within 14 days. |
+| `tls-legacy-version` | A server offers nothing newer than TLS 1.1, which browsers refuse. |
 | `dns-cname-target-missing` | A hostname is a CNAME alias of a name that does not exist. |
 | `http-no-https-redirect` | The site answers over plain HTTP instead of redirecting to HTTPS. |
 | `https-hsts-missing` | The HTTPS site does not tell browsers to always use HTTPS (HSTS). |
@@ -146,26 +147,32 @@ how to fix it. Put each check in its own directory, named after its ID:
 
 ```
 my-checks/
-  tls-legacy-version/
+  tls-cert-unapproved-ca/
     check.yaml
 ```
 
+This example enforces a company rule that every site uses a certificate from Let's Encrypt
+or Google Trust Services. Each CA node's key is the name of the organization that runs the
+CA, in lowercase, as the Common CA Database (CCADB) lists it:
+
 ```yaml
-id: tls-legacy-version
+id: tls-cert-unapproved-ca
 version: 1
-title: Server offers nothing newer than TLS 1.1
+title: Certificate comes from a CA the company has not approved
 match:
   - { var: h, type: Hostname }
   - { var: ep, from: h, edge: HAS_ENDPOINT, type: Endpoint }
-requires: [ep.tls_version]
-when: ep.tls_version in ["TLS 1.0", "TLS 1.1"]
-severity: medium
-finding_key: [h]
+  - { var: cert, from: ep, edge: PRESENTS, type: Certificate }
+  - { var: ca, from: cert, edge: ISSUED_BY, type: CA }
+when: >-
+  !(ca.key in ["internet security research group", "google trust services llc"])
+severity: low
+finding_key: [h, ca]
 explain: >-
-  The best version {{.h.key}} offers is {{.ep.tls_version}}, which browsers no longer
-  accept.
+  {{.h.key}} uses a certificate from {{.ca.display_name}}, which is not on the approved
+  list.
 fix:
-  - Turn on TLS 1.2 and 1.3 on the servers for {{.h.key}}.
+  - Replace the certificate for {{.h.key}} with one from an approved CA.
 ```
 
 Run it with `seam scan --checks my-checks example.com`. The `Definition` type in
