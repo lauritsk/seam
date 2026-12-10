@@ -414,6 +414,7 @@ func scanTargets(targets []string, loaded []*check.Check, chosen options) (repor
 		g.Merge(part)
 	}
 	derive.EffectiveCAA(g)
+	derive.LeafCA(g)
 	scan.Findings, err = check.Run(g, loaded)
 	if err != nil {
 		return report.Scan{}, err
