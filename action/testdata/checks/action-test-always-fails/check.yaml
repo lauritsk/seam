@@ -1,0 +1,12 @@
+id: action-test-always-fails
+version: 1
+title: Fails for every hostname, so that CI can test the action
+match:
+  - { var: h, type: Hostname }
+when: "true"
+severity: low
+finding_key: [h]
+explain: >-
+  This check fails for {{.h.key}} on purpose. It exists only to test the GitHub Action.
+fix:
+  - Nothing to fix.
