@@ -56,9 +56,10 @@ Flags may come before or after the hostnames, and `seam scan --help` lists them.
 | `--all` | Also list passed checks. By default only failures and unknowns are listed. |
 | `--baseline file` | Compare with an earlier scan saved as JSON. Only new failures change the exit status. |
 | `--checks directory` | Also run your own checks. See [Writing checks](#writing-checks). |
+| `--ct` | Also scan subdomains found in Certificate Transparency logs. See below. |
 | `-o`, `--output format[=file]` | Write `text` (the default), `json`, or `html`. Repeat it for several outputs. |
 | `--resolver host:port` | DNS resolver to query. Defaults to the first resolver in `/etc/resolv.conf`. |
-| `--timeout duration` | Time limit for each DNS query and TLS handshake. Defaults to 5s, at most 1m. |
+| `--timeout duration` | Time limit for each DNS query, TLS handshake, and web request. Defaults to 5s, at most 1m. |
 
 Without `=file`, an output goes to standard output, so `seam scan -o json example.com | jq`
 works. The JSON holds the findings, the full graph, and the raw evidence. The HTML report is
@@ -86,8 +87,15 @@ every failure counts as new.
 
 A scan sends ordinary DNS queries, completes one TLS handshake per address, requests the
 home page over HTTP and HTTPS, and fetches the MTA-STS policy file if the domain announces
-one. That is the same traffic a browser or a sending mail server would cause. seam scans up to 8 hostnames at a time, with at most one
-TLS handshake to the same IP address at once.
+one. That is the same traffic a browser or a sending mail server would cause. seam scans up
+to 8 hostnames at a time, with at most one TLS handshake to the same IP address at once.
+
+With `--ct`, seam also looks up each hostname's domain in Certificate Transparency logs,
+which are public records of every certificate that trusted certificate authorities issue.
+It scans the subdomains it finds there, up to 64 hostnames in all. The lookup goes to
+[crt.sh](https://crt.sh), or to [Cert Spotter](https://sslmate.com/certspotter/) if crt.sh
+does not answer, so those services learn which domains you scan. Without `--ct`, seam
+contacts no one but the domain's own servers and your DNS resolver.
 
 ## Checks
 

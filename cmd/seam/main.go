@@ -27,6 +27,11 @@
 //		Also run the checks in this directory, each in its own <id>/check.yaml. The
 //		check package documents the file format. A check may not reuse the ID of a
 //		built-in check.
+//	--ct
+//		Also scan the subdomains of each hostname's domain that Certificate Transparency
+//		logs list, up to 64 hostnames in all. These public logs record every certificate
+//		that trusted certificate authorities issue. seam asks crt.sh, or Cert Spotter if
+//		crt.sh does not answer, so those services learn which domains you scan.
 //	-o, --output format[=file]
 //		Write the results in this format: text (the default), json, or html. Without
 //		=file the output goes to standard output. Repeat the flag to write several
@@ -37,15 +42,16 @@
 //		Query this DNS resolver. The default is the first resolver in
 //		/etc/resolv.conf, or 1.1.1.1:53 if there is none.
 //	--timeout duration
-//		Time limit for each DNS query and TLS handshake. The default is 5s, and the
-//		maximum is 1m.
+//		Time limit for each DNS query, TLS handshake, and web request. The default is 5s,
+//		and the maximum is 1m.
 //	-h, --help
 //		Show this help.
 //
 // Scanning sends ordinary DNS queries, completes one TLS handshake per address, requests the
 // home page over HTTP and HTTPS, and fetches the MTA-STS policy file if the domain announces
-// one: the same traffic a browser or a sending mail server would cause. seam scans up to 8
-// hostnames at a time, with at most one TLS handshake to the same IP address at once.
+// one: the same traffic a browser or a sending mail server would cause. Only --ct contacts a
+// third party. seam scans up to 8 hostnames at a time, with at most one TLS handshake to the
+// same IP address at once.
 //
 // The exit status is 0 when no check failed, 1 when at least one check failed, and 2 when
 // seam could not run. With --baseline, the status is 1 only when a check fails that did not
@@ -68,8 +74,10 @@ import (
 
 	"github.com/miekg/dns"
 	"github.com/spf13/pflag"
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/lauritsk/seam/checks"
+	"github.com/lauritsk/seam/internal/assert"
 	"github.com/lauritsk/seam/internal/check"
 	"github.com/lauritsk/seam/internal/collect"
 	"github.com/lauritsk/seam/internal/derive"
@@ -140,7 +148,7 @@ func run(arguments []string) error {
 		}
 	}
 
-	scan, err := scanTargets(targets, loaded, options.resolver, options.timeout)
+	scan, err := scanTargets(targets, loaded, options)
 	if err != nil {
 		return err
 	}
@@ -159,6 +167,7 @@ type options struct {
 	all             bool
 	baselinePath    string
 	checksDirectory string
+	ct              bool
 	outputs         []string
 	resolver        string
 	timeout         time.Duration
@@ -177,12 +186,15 @@ func parseFlags(arguments []string) (options, []string, error) {
 		"compare with an earlier scan saved with -o json=`file`")
 	flags.StringVar(&chosen.checksDirectory, "checks", "",
 		"also run the checks in `directory`, each in <id>/check.yaml")
+	flags.BoolVar(&chosen.ct, "ct", false,
+		"also scan subdomains found in Certificate Transparency logs, "+
+			"from crt.sh or Cert Spotter")
 	flags.StringArrayVarP(&chosen.outputs, "output", "o", []string{"text"},
 		"write `format[=file]`, one of text, json, or html; repeatable")
 	flags.StringVar(&chosen.resolver, "resolver", "",
 		"query the DNS resolver at `host:port` (default from /etc/resolv.conf)")
 	flags.DurationVar(&chosen.timeout, "timeout", 5*time.Second,
-		"time limit for each DNS query and TLS handshake, at most 1m")
+		"time limit for each DNS query, TLS handshake, and web request, at most 1m")
 	if err := flags.Parse(arguments); err != nil {
 		return options{}, nil, err
 	}
@@ -333,13 +345,17 @@ func loadChecks(directory string) ([]*check.Check, error) {
 }
 
 // scanTargets collects each target into its own graph, in parallel, then merges the graphs
-// and runs the checks over the result.
-func scanTargets(
-	targets []string, loaded []*check.Check, resolver string, timeout time.Duration,
-) (report.Scan, error) {
+// and runs the checks over the result. With --ct, it first adds the subdomains that
+// Certificate Transparency logs list to the targets.
+func scanTargets(targets []string, loaded []*check.Check, chosen options) (report.Scan, error) {
 	var err error
+	g := graph.New()
+	given := len(targets)
+	if chosen.ct {
+		targets = discoverTargets(g, targets, chosen.timeout)
+	}
 	scan := report.Scan{Targets: targets, StartedAt: time.Now().UTC()}
-	client := &collect.DNSClient{Server: resolver, Timeout: timeout}
+	client := &collect.DNSClient{Server: chosen.resolver, Timeout: chosen.timeout}
 	graphs := make([]*graph.Graph, len(targets))
 	slots := make(chan struct{}, maxParallelTargets)
 	var wait sync.WaitGroup
@@ -347,11 +363,10 @@ func scanTargets(
 		wait.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			graphs[index] = scanTarget(client, target, timeout)
+			graphs[index] = scanTarget(client, target, chosen.timeout, index >= given)
 		})
 	}
 	wait.Wait()
-	g := graph.New()
 	for _, part := range graphs {
 		g.Merge(part)
 	}
@@ -364,17 +379,80 @@ func scanTargets(
 	return scan, nil
 }
 
-// scanTarget runs every collector for one hostname and returns what they found.
-func scanTarget(client *collect.DNSClient, target string, timeout time.Duration) *graph.Graph {
+// scanTarget runs every collector for one hostname and returns what they found. A
+// discovered target came from Certificate Transparency logs, not from the command line.
+func scanTarget(
+	client *collect.DNSClient, target string, timeout time.Duration, discovered bool,
+) *graph.Graph {
+	source := "input"
+	if discovered {
+		source = "ct"
+	}
 	g := graph.New()
 	g.AddNode("Hostname", target).AddFact(graph.Fact{
-		Name: "scan_target", Value: true, Kind: graph.FactDeclared, Source: "input",
+		Name: "scan_target", Value: true, Kind: graph.FactDeclared, Source: source,
 	})
 	collect.DNS(g, client, target)
 	collect.TLS(g, target, timeout)
 	collect.HTTP(g, target, timeout)
 	collect.Mail(g, client, target, timeout)
 	return g
+}
+
+// discoverTargets returns targets followed by the subdomains that Certificate Transparency
+// logs list under each target's registrable domain, sorted, up to maxTargets in all. The
+// registrable domain is the one its owner registered, such as example.com for
+// www.example.com. discoverTargets records the outcome of each lookup in g.
+func discoverTargets(g *graph.Graph, targets []string, timeout time.Duration) []string {
+	seen := map[string]bool{}
+	for _, target := range targets {
+		seen[target] = true
+	}
+	searched := map[string]bool{}
+	var found []string
+	for _, target := range targets {
+		domain, err := publicsuffix.EffectiveTLDPlusOne(target)
+		assert.True(err == nil, "parseTargets rejects names without a registrable domain")
+		if searched[domain] {
+			continue
+		}
+		searched[domain] = true
+		names, err := collect.CT(g, domain, timeout)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "seam: no Certificate Transparency results for %s: %v\n",
+				domain, err)
+		}
+		for _, name := range hostnamesUnder(domain, names) {
+			if !seen[name] {
+				seen[name] = true
+				found = append(found, name)
+			}
+		}
+	}
+	slices.Sort(found)
+	if room := maxTargets - len(targets); len(found) > room {
+		fmt.Fprintf(os.Stderr, "seam: Certificate Transparency logs list %d more hostnames, "+
+			"scanning the first %d\n", len(found), room)
+		found = found[:room]
+	}
+	targets = append(targets, found...)
+	assert.True(len(targets) <= maxTargets, "discovery must stay within the target limit")
+	return targets
+}
+
+// hostnamesUnder returns the names that are valid hostnames equal to or under domain,
+// lowercased and without a trailing dot. A wildcard such as "*.example.com" becomes
+// "example.com". Names from Certificate Transparency logs come from a third party, so they
+// get the same validation as hostnames on the command line.
+func hostnamesUnder(domain string, names []string) []string {
+	var valid []string
+	for _, name := range names {
+		name = strings.TrimPrefix(collect.NormalizeName(name), "*.")
+		if strings.HasSuffix("."+name, "."+domain) && validHostname(name) {
+			valid = append(valid, name)
+		}
+	}
+	return valid
 }
 
 // summary returns the text report: one entry per finding, then the totals.

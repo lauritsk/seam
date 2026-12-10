@@ -4,7 +4,10 @@ package main
 // where untrusted input enters seam.
 // Method: a table of arguments, including shapes that loose DNS name checks accept.
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestParseTargets(t *testing.T) {
 	valid := map[string]string{
@@ -43,5 +46,21 @@ func TestCheckOutputs(t *testing.T) {
 		if err := checkOutputs(outputs); err == nil {
 			t.Errorf("%q: expected an error", outputs)
 		}
+	}
+}
+
+// Goal: names from Certificate Transparency logs come from a third party, so only valid
+// hostnames under the target's domain may become scan targets.
+// Method: a list of the kinds of names that crt.sh returns.
+func TestHostnamesUnder(t *testing.T) {
+	names := []string{
+		"*.example.com", "WWW.Example.com.", "mail.example.com", "user@example.com",
+		"m.testexample.com", "example.org", "AS207960 Test Intermediate - example.com",
+		"*.*.example.com",
+	}
+	got := hostnamesUnder("example.com", names)
+	want := []string{"example.com", "www.example.com", "mail.example.com"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
