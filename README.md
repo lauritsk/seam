@@ -25,11 +25,12 @@ docker compose run --rm seam scan example.com
 ```
 
 ```
-seam scan [-resolver host:port] [-timeout 5s] [-json file] [-html file] hostname...
+seam scan [-all] [-resolver host:port] [-timeout 5s] [-json file] [-html file] hostname...
 ```
 
 | Flag | Description |
 | --- | --- |
+| `-all` | Also list passed checks. By default only failures and unknowns are listed. |
 | `-resolver` | DNS resolver to query. Defaults to the first resolver in `/etc/resolv.conf`. |
 | `-timeout` | Time limit for each DNS query and TLS handshake. Defaults to 5s, at most 1m. |
 | `-json` | Write the findings, the full graph, and the raw evidence as JSON. |

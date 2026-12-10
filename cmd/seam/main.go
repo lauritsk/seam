@@ -12,6 +12,9 @@
 //
 // The flags are:
 //
+//	-all
+//		Also list the checks that passed. By default only failures and checks that
+//		could not decide are listed.
 //	-resolver host:port
 //		Query this DNS resolver. The default is the first resolver in
 //		/etc/resolv.conf, or 1.1.1.1:53 if there is none.
@@ -50,7 +53,7 @@ import (
 const (
 	maxTargets       = 64
 	resolverFallback = "1.1.1.1:53"
-	usage            = "usage: seam scan [-resolver host:port] [-timeout 5s] " +
+	usage            = "usage: seam scan [-all] [-resolver host:port] [-timeout 5s] " +
 		"[-json file] [-html file] hostname..."
 )
 
@@ -66,6 +69,7 @@ func run(arguments []string) error {
 		return errors.New(usage)
 	}
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
+	all := flags.Bool("all", false, "also list the checks that passed")
 	resolver := flags.String("resolver", "",
 		"query this DNS resolver, as `host:port` (default from /etc/resolv.conf)")
 	timeout := flags.Duration("timeout", 5*time.Second,
@@ -91,7 +95,7 @@ func run(arguments []string) error {
 	if err != nil {
 		return err
 	}
-	printSummary(scan)
+	printSummary(scan, *all)
 	if err := writeFile(*jsonPath, scan, report.WriteJSON); err != nil {
 		return err
 	}
@@ -154,8 +158,14 @@ func scanTargets(targets []string, resolver string, timeout time.Duration) (repo
 	return scan, nil
 }
 
-func printSummary(scan report.Scan) {
+func printSummary(scan report.Scan, all bool) {
 	for _, finding := range scan.Findings {
+		if finding.Result == check.ResultPass {
+			if all {
+				fmt.Printf("%-13s %s\n", "PASS", finding.Key)
+			}
+			continue
+		}
 		label := strings.ToUpper(finding.Result)
 		if finding.Result == check.ResultFail {
 			label += " " + finding.Severity
