@@ -1,0 +1,18 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com }
+  - var: ep1
+    type: Endpoint
+    key: 192.0.2.1|443|tcp|example.com
+    facts: { leaf_ca: Internet Security Research Group }
+  - { var: ip1, type: IP, key: 192.0.2.1 }
+  - var: ep2
+    type: Endpoint
+    key: 2001:db8::1|443|tcp|example.com
+    facts: { leaf_ca: Internet Security Research Group }
+  - { var: ip2, type: IP, key: 2001:db8::1 }
+edges:
+  - [h, HAS_ENDPOINT, ep1]
+  - [ep1, AT_IP, ip1]
+  - [h, HAS_ENDPOINT, ep2]
+  - [ep2, AT_IP, ip2]
+expect: [pass]

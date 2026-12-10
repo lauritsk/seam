@@ -135,6 +135,7 @@ contacts no one but the domain's own servers and your DNS resolver.
 | `tls-cert-expires-soon` | The live certificate has expired or expires within 14 days. |
 | `tls-legacy-version` | A server offers nothing newer than TLS 1.1, which browsers refuse. |
 | `tls-version-differs-across-endpoints` | Two servers for one hostname offer different best TLS versions. |
+| `tls-cert-ca-differs-across-endpoints` | Two servers for one hostname present certificates from different CAs. |
 | `dns-cname-target-missing` | A hostname is a CNAME alias of a name that does not exist. |
 | `http-no-https-redirect` | The site answers over plain HTTP instead of redirecting to HTTPS. |
 | `https-hsts-missing` | The HTTPS site does not tell browsers to always use HTTPS (HSTS). |
