@@ -1,0 +1,206 @@
+package collect
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/miekg/dns"
+	"golang.org/x/net/publicsuffix"
+
+	"github.com/lauritsk/seam/internal/graph"
+)
+
+const (
+	mtaSTSSource  = "mta-sts"
+	maxPolicySize = 64 << 10
+)
+
+// Mail records how the hostname receives mail and how it protects it: its mail servers
+// (MX records), its DMARC policy, and its MTA-STS policy.
+//
+// DMARC tells receiving servers what to do with mail that falsely claims to come from the
+// hostname. If the hostname has no DMARC record, Mail uses its parent domain's record, as
+// receiving servers do.
+//
+// MTA-STS tells sending servers to deliver mail to the hostname only over TLS, and only to
+// the mail servers its policy lists. A DNS record announces the policy, and the policy
+// itself is a file served over HTTPS. When the record is present, Mail fetches the file
+// and records which of the hostname's mail servers the policy leaves out.
+func Mail(g *graph.Graph, client *DNSClient, hostname string, timeout time.Duration) {
+	host := g.AddNode("Hostname", hostname)
+	mxKnown := collectMX(g, client, host)
+	collectDMARC(g, client, host)
+	announcements, _, known := txtRecords(g, client, host, "_mta-sts."+hostname, "v=STSv1",
+		"mta_sts_status")
+	if known && len(announcements) > 0 {
+		collectMTASTSPolicy(g, host, mxKnown, timeout)
+	}
+}
+
+// collectMX links the host to its mail servers and reports whether the lookup gave a
+// definite answer.
+func collectMX(g *graph.Graph, client *DNSClient, host *graph.Node) bool {
+	response, evidence, err := client.query(g, host.Key, dns.TypeMX)
+	if err != nil {
+		host.AddFact(dnsFact("mx_status", "error: "+err.Error(), graph.FactObserved, ""))
+		return false
+	}
+	host.AddFact(dnsFact("mx_status", dns.RcodeToString[response.Rcode], graph.FactObserved,
+		evidence))
+	for _, answer := range response.Answer {
+		record, isMX := answer.(*dns.MX)
+		// A null MX record, ".", says the host accepts no mail (RFC 7505).
+		if isMX && NormalizeName(record.Mx) != "" {
+			g.AddEdge(host, "MX", g.AddNode("Hostname", NormalizeName(record.Mx)))
+		}
+	}
+	return response.Rcode == dns.RcodeSuccess || response.Rcode == dns.RcodeNameError
+}
+
+func collectDMARC(g *graph.Graph, client *DNSClient, host *graph.Node) {
+	records, evidence, known := txtRecords(g, client, host, "_dmarc."+host.Key, "v=DMARC1",
+		"dmarc_status")
+	organization, err := publicsuffix.EffectiveTLDPlusOne(host.Key)
+	if known && len(records) == 0 && err == nil && organization != host.Key {
+		// Receivers fall back to the organization's policy (RFC 7489, section 6.6.3).
+		records, evidence, known = txtRecords(g, client, host, "_dmarc."+organization,
+			"v=DMARC1", "dmarc_status")
+	}
+	if known {
+		host.AddFact(dnsFact("dmarc_records", records, graph.FactDeclared, evidence))
+	}
+}
+
+// txtRecords returns the TXT records at name that start with version, records the lookup's
+// status on host as statusFact, and reports whether the lookup gave a definite answer.
+func txtRecords(
+	g *graph.Graph, client *DNSClient, host *graph.Node, name, version, statusFact string,
+) ([]any, string, bool) {
+	response, evidence, err := client.query(g, name, dns.TypeTXT)
+	if err != nil {
+		host.AddFact(dnsFact(statusFact, "error: "+err.Error(), graph.FactObserved, ""))
+		return nil, "", false
+	}
+	host.AddFact(dnsFact(statusFact, dns.RcodeToString[response.Rcode], graph.FactObserved,
+		evidence))
+	if response.Rcode != dns.RcodeSuccess && response.Rcode != dns.RcodeNameError {
+		return nil, evidence, false
+	}
+	records := []any{}
+	for _, answer := range response.Answer {
+		if record, isTXT := answer.(*dns.TXT); isTXT {
+			text := strings.Join(record.Txt, "")
+			if strings.HasPrefix(text, version) {
+				records = append(records, text)
+			}
+		}
+	}
+	return records, evidence, true
+}
+
+func collectMTASTSPolicy(g *graph.Graph, host *graph.Node, mxKnown bool, timeout time.Duration) {
+	policy := g.AddNode("Policy", "mta-sts|"+host.Key)
+	g.AddEdge(host, "HAS_MTA_STS_POLICY", policy)
+	policy.AddFact(mtaSTSFact("policy_type", "mta-sts", graph.FactDeclared, ""))
+	body, err := fetchMTASTSPolicy(host.Key, timeout)
+	if err != nil {
+		policy.AddFact(mtaSTSFact("fetch_status", "error: "+err.Error(), graph.FactObserved, ""))
+		return
+	}
+	evidence := g.PutBlob(body)
+	fields, err := parseMTASTSPolicy(body)
+	if err != nil {
+		status := "error: invalid policy: " + err.Error()
+		policy.AddFact(mtaSTSFact("fetch_status", status, graph.FactObserved, evidence))
+		return
+	}
+	policy.AddFact(mtaSTSFact("fetch_status", "ok", graph.FactObserved, evidence))
+	policy.AddFact(mtaSTSFact("mode", fields["mode"][0], graph.FactDeclared, evidence))
+	patterns := []any{}
+	for _, pattern := range fields["mx"] {
+		patterns = append(patterns, NormalizeName(pattern))
+	}
+	policy.AddFact(mtaSTSFact("mx_patterns", patterns, graph.FactDeclared, evidence))
+	if !mxKnown {
+		return
+	}
+	unlisted := []any{}
+	for _, edge := range g.EdgesOut(host.ID, "MX") {
+		if name := g.Node(edge.To).Key; !mxListed(name, fields["mx"]) {
+			unlisted = append(unlisted, name)
+		}
+	}
+	policy.AddFact(mtaSTSFact("unlisted_mx", unlisted, graph.FactDerived, evidence))
+}
+
+func fetchMTASTSPolicy(hostname string, timeout time.Duration) ([]byte, error) {
+	client := &http.Client{
+		Timeout: timeout,
+		// Senders must not follow redirects when they fetch a policy (RFC 8461, 3.3).
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	response, err := client.Get("https://mta-sts." + hostname + "/.well-known/mta-sts.txt")
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %s", response.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxPolicySize))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) == 0 {
+		return nil, errors.New("the policy file is empty")
+	}
+	return body, nil
+}
+
+// parseMTASTSPolicy reads the "key: value" lines of an MTA-STS policy. Keys such as "mx" can
+// repeat, so each key maps to every value it was given.
+func parseMTASTSPolicy(body []byte) (map[string][]string, error) {
+	fields := map[string][]string{}
+	for _, line := range strings.Split(string(body), "\n") {
+		key, value, found := strings.Cut(line, ":")
+		if found {
+			key = strings.TrimSpace(key)
+			fields[key] = append(fields[key], strings.TrimSpace(value))
+		}
+	}
+	if !slices.Equal(fields["version"], []string{"STSv1"}) {
+		return nil, fmt.Errorf("version must be STSv1, got %q", fields["version"])
+	}
+	mode := fields["mode"]
+	if len(mode) != 1 || !slices.Contains([]string{"enforce", "testing", "none"}, mode[0]) {
+		return nil, fmt.Errorf("mode must be enforce, testing, or none, got %q", mode)
+	}
+	return fields, nil
+}
+
+// mxListed reports whether an MTA-STS policy with the given mx patterns allows the mail
+// server name. Like a certificate name, "*.example.com" covers exactly one label.
+func mxListed(name string, patterns []string) bool {
+	_, parent, _ := strings.Cut(name, ".")
+	for _, pattern := range patterns {
+		pattern = NormalizeName(pattern)
+		if pattern == name || pattern == "*."+parent {
+			return true
+		}
+	}
+	return false
+}
+
+func mtaSTSFact(name string, value any, kind graph.FactKind, evidence string) graph.Fact {
+	return graph.Fact{
+		Name: name, Value: value, Kind: kind, Source: mtaSTSSource,
+		Tier: graph.TierStandard, Evidence: evidence,
+	}
+}

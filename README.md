@@ -40,8 +40,9 @@ seam exits with status 0 when no check failed, 1 when it could not run, and 2 wh
 one check failed, so it can alert you from cron or CI. Unknown results do not change the
 exit status.
 
-A scan sends ordinary DNS queries and completes one TLS handshake per address, the same
-traffic a browser visiting the site would cause.
+A scan sends ordinary DNS queries, completes one TLS handshake per address, and fetches the
+MTA-STS policy file if the domain announces one. That is the same traffic a browser or a
+sending mail server would cause.
 
 ## Checks
 
@@ -51,6 +52,14 @@ traffic a browser visiting the site would cause.
 | `tls-cert-hostname-mismatch` | The live certificate does not cover the hostname. |
 | `tls-cert-expires-soon` | The live certificate has expired or expires within 14 days. |
 | `dns-cname-target-missing` | A hostname is a CNAME alias of a name that does not exist. |
+| `mail-dmarc-missing` | A domain receives mail but publishes no DMARC policy. |
+| `mta-sts-policy-unavailable` | MTA-STS is announced, but its policy file cannot be fetched. |
+| `mta-sts-mx-not-listed` | An enforced MTA-STS policy leaves out one of the mail servers. |
+
+CAA records name the certificate authorities (CAs) allowed to issue certificates for a
+domain. DMARC tells receiving mail servers what to do with mail that falsely claims to come
+from a domain. MTA-STS tells sending mail servers to deliver a domain's mail only over TLS,
+and only to the mail servers its policy lists.
 
 By default, seam lists only failures and unknown results. An unknown result explains what
 was missing, for example a TLS handshake that failed.

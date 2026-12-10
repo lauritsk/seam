@@ -1,0 +1,9 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com }
+  - var: policy
+    type: Policy
+    key: mta-sts|example.com
+    facts: { mode: testing, unlisted_mx: [mx2.example.com] }
+edges:
+  - [h, HAS_MTA_STS_POLICY, policy]
+expect: [pass]

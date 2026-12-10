@@ -26,8 +26,9 @@
 //	-html file
 //		Write a self-contained HTML report.
 //
-// Scanning sends ordinary DNS queries and completes one TLS handshake per address: the
-// same traffic a browser visiting the site would cause.
+// Scanning sends ordinary DNS queries, completes one TLS handshake per address, and fetches
+// the MTA-STS policy file if the domain announces one: the same traffic a browser or a
+// sending mail server would cause.
 //
 // The exit status is 0 when no check failed, 1 when seam could not run, and 2 when at
 // least one check failed. Unknown results do not change the exit status.
@@ -164,6 +165,7 @@ func scanTargets(targets []string, resolver string, timeout time.Duration) (repo
 		})
 		collect.DNS(g, client, target)
 		collect.TLS(g, target, timeout)
+		collect.Mail(g, client, target, timeout)
 	}
 	derive.EffectiveCAA(g)
 	scan.Findings, err = check.Run(g, loaded)

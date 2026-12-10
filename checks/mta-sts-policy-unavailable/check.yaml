@@ -1,0 +1,21 @@
+id: mta-sts-policy-unavailable
+version: 1
+title: MTA-STS is announced but its policy cannot be fetched
+match:
+  - { var: h, type: Hostname }
+  - { var: policy, from: h, edge: HAS_MTA_STS_POLICY, type: Policy }
+requires:
+  - policy.fetch_status
+when: policy.fetch_status != "ok"
+severity: high
+finding_key: [h]
+explain: >-
+  {{.h.key}} announces MTA-STS in DNS, but its policy file at
+  https://mta-sts.{{.h.key}}/.well-known/mta-sts.txt could not be used:
+  {{.policy.fetch_status}}. Sending servers that have not stored the policy before deliver
+  mail without requiring TLS, so the announcement protects nothing.
+fix:
+  - >-
+    Serve a valid policy file at that address over HTTPS, with a certificate that covers
+    mta-sts.{{.h.key}}.
+  - Otherwise, remove the TXT record at _mta-sts.{{.h.key}} if you do not use MTA-STS.

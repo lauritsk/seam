@@ -1,0 +1,19 @@
+id: mail-dmarc-missing
+version: 1
+title: Mail domain publishes no DMARC policy
+match:
+  - { var: h, type: Hostname }
+  - { var: mx, from: h, edge: MX, type: Hostname }
+requires:
+  - h.dmarc_records
+when: size(h.dmarc_records) == 0
+severity: medium
+finding_key: [h]
+explain: >-
+  {{.h.key}} receives mail but publishes no DMARC policy, so receiving servers have no
+  instruction to reject mail that falsely claims to come from {{.h.key}}.
+fix:
+  - >-
+    Publish a TXT record at _dmarc.{{.h.key}} such as "v=DMARC1; p=none;
+    rua=mailto:dmarc-reports@{{.h.key}}" to collect reports, then raise the policy to
+    p=quarantine or p=reject once all of your legitimate mail passes.

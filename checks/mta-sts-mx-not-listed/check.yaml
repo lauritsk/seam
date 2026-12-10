@@ -1,0 +1,20 @@
+id: mta-sts-mx-not-listed
+version: 1
+title: Enforced MTA-STS policy leaves out a mail server
+match:
+  - { var: h, type: Hostname }
+  - { var: policy, from: h, edge: HAS_MTA_STS_POLICY, type: Policy }
+requires:
+  - policy.mode
+  - policy.unlisted_mx
+when: policy.mode == "enforce" && size(policy.unlisted_mx) > 0
+severity: high
+finding_key: [h]
+explain: >-
+  {{.h.key}} enforces MTA-STS, but its policy does not list these mail servers from its MX
+  records: {{join .policy.unlisted_mx ", "}}. Sending servers that follow MTA-STS refuse to
+  deliver mail to them.
+fix:
+  - >-
+    Add an "mx:" line for each of them to the policy file, then change the id in the TXT
+    record at _mta-sts.{{.h.key}} so senders fetch the new policy.
