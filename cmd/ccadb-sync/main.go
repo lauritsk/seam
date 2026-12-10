@@ -53,7 +53,10 @@ func run(w io.Writer) error {
 	for _, row := range caaRows {
 		var domains []string
 		for _, domain := range strings.Split(row["Recognized CAA Domains"], ",") {
-			domains = append(domains, strings.ToLower(strings.TrimSpace(domain)))
+			// A trailing comma in the report would otherwise add an empty domain.
+			if domain = strings.ToLower(strings.TrimSpace(domain)); domain != "" {
+				domains = append(domains, domain)
+			}
 		}
 		result.Owners[row["CA Owner / Intermediate Certificate Name"]] = domains
 	}
