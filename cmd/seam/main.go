@@ -28,6 +28,9 @@
 //
 // Scanning sends ordinary DNS queries and completes one TLS handshake per address: the
 // same traffic a browser visiting the site would cause.
+//
+// The exit status is 0 when no check failed, 1 when seam could not run, and 2 when at
+// least one check failed. Unknown results do not change the exit status.
 package main
 
 import (
@@ -57,8 +60,15 @@ const (
 		"[-json file] [-html file] hostname..."
 )
 
+// errChecksFailed reports that the scan completed and at least one check failed.
+var errChecksFailed = errors.New("checks failed")
+
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	err := run(os.Args[1:])
+	if errors.Is(err, errChecksFailed) {
+		os.Exit(2)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "seam:", err)
 		os.Exit(1)
 	}
@@ -99,7 +109,13 @@ func run(arguments []string) error {
 	if err := writeFile(*jsonPath, scan, report.WriteJSON); err != nil {
 		return err
 	}
-	return writeFile(*htmlPath, scan, report.WriteHTML)
+	if err := writeFile(*htmlPath, scan, report.WriteHTML); err != nil {
+		return err
+	}
+	if report.Counts(scan.Findings)[check.ResultFail] > 0 {
+		return errChecksFailed
+	}
+	return nil
 }
 
 func parseTargets(arguments []string) ([]string, error) {

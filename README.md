@@ -36,6 +36,10 @@ seam scan [-all] [-resolver host:port] [-timeout 5s] [-json file] [-html file] h
 | `-json` | Write the findings, the full graph, and the raw evidence as JSON. |
 | `-html` | Write a self-contained HTML report. |
 
+seam exits with status 0 when no check failed, 1 when it could not run, and 2 when at least
+one check failed, so it can alert you from cron or CI. Unknown results do not change the
+exit status.
+
 A scan sends ordinary DNS queries and completes one TLS handshake per address, the same
 traffic a browser visiting the site would cause.
 
