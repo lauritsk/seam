@@ -172,10 +172,11 @@ and `DHI_TOKEN`, set both as Actions secrets and as Dependabot secrets.
 
 ## Releasing
 
-Push a tag such as `v0.1.0`. The release workflow validates the code, pushes the image to
-`ghcr.io/lauritsk/seam` for linux/amd64 and linux/arm64 with a software bill of materials,
-and attaches binaries for Linux and macOS to a GitHub release. The image and the binaries
-get build provenance attestations, signed through Sigstore. To build the binaries locally:
+Push a tag such as `v0.1.0` on a commit that passed CI. The release workflow pushes the
+image to `ghcr.io/lauritsk/seam` for linux/amd64 and linux/arm64 with a software bill of
+materials, and attaches binaries for Linux and macOS to a GitHub release. The image and the
+binaries get build provenance attestations, signed through Sigstore. To build the binaries
+locally:
 
 ```sh
 VERSION=<version> docker buildx bake release-binaries   # into ./dist

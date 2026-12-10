@@ -106,7 +106,10 @@ func run(arguments []string) error {
 		return nil
 	}
 	if len(arguments) > 0 && slices.Contains([]string{"--version", "version"}, arguments[0]) {
-		fmt.Println("seam", buildVersion())
+		if info, ok := debug.ReadBuildInfo(); ok && version == "" {
+			version = strings.TrimPrefix(info.Main.Version, "v")
+		}
+		fmt.Println("seam", version)
 		return nil
 	}
 	if len(arguments) == 0 || arguments[0] != "scan" {
@@ -146,13 +149,6 @@ func run(arguments []string) error {
 		return errChecksFailed
 	}
 	return nil
-}
-
-func buildVersion() string {
-	if info, ok := debug.ReadBuildInfo(); ok && version == "" {
-		return strings.TrimPrefix(info.Main.Version, "v")
-	}
-	return version
 }
 
 type options struct {

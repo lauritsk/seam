@@ -39,9 +39,6 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-      - uses: docker/bake-action@v7.5.0
-        with:
-          targets: validate
       - id: bake
         uses: docker/bake-action@v7.5.0
         with:
