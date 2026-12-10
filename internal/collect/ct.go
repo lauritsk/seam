@@ -17,6 +17,10 @@ import (
 // or endless response cannot use up memory.
 const maxCTResponse = 16 << 20
 
+// ctTransport is the transport that CT sends its requests through. It is nil, so CT uses
+// http.DefaultTransport, unless a test replaces it to reach fake services.
+var ctTransport http.RoundTripper
+
 // CT returns the DNS names in unexpired certificates issued for domain and its subdomains.
 // Certificate Transparency (CT) logs are public lists of every certificate that trusted
 // certificate authorities issue, so they reveal hostnames that DNS alone does not.
@@ -28,7 +32,7 @@ const maxCTResponse = 16 << 20
 // not hostnames at all.
 func CT(g *graph.Graph, domain string, timeout time.Duration) ([]string, error) {
 	host := g.AddNode("Hostname", domain)
-	client := &http.Client{Timeout: timeout}
+	client := &http.Client{Timeout: timeout, Transport: ctTransport}
 
 	var entries []struct {
 		NameValue string `json:"name_value"`
