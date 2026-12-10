@@ -86,6 +86,12 @@ type Definition struct {
 	// When is a condition in CEL, the Common Expression Language (https://cel.dev). It
 	// returns true when the match is a problem. Each variable is a map of the bound
 	// node's attributes, as returned by [graph.Node.Attributes].
+	//
+	// A condition may read a fact that only some nodes have, as long as it reads it only
+	// when the fact matters. For example, `!ep.starttls || !ep.chain_valid` needs
+	// chain_valid only when starttls is true. If the condition does read a missing fact,
+	// the result is unknown, and the explanation names any error a collector recorded on
+	// the matched nodes.
 	When string `yaml:"when"`
 	// Severity is "info", "low", "medium", "high", or "critical".
 	Severity string `yaml:"severity"`
@@ -395,8 +401,17 @@ func (c *Check) evaluate(match []*graph.Node) Finding {
 	}
 	output, _, err := c.condition.Eval(variables)
 	if err != nil {
+		// The condition usually fails because it read a fact that this match lacks. A
+		// collector error, such as a failed handshake, usually explains why.
 		finding.Result = ResultUnknown
 		finding.Explanation = "Not evaluated: " + err.Error()
+		var reasons []string
+		for index, step := range c.Match {
+			reasons = append(reasons, collectorErrors(step.Var, match[index])...)
+		}
+		if len(reasons) > 0 {
+			finding.Explanation += " because " + strings.Join(reasons, " and ")
+		}
 		return finding
 	}
 	if !output.Value().(bool) {
@@ -435,16 +450,25 @@ func (c *Check) missingFacts(match []*graph.Node) ([]string, []string) {
 			continue
 		}
 		explained[name] = true
-		attributes := node.Attributes()
-		for _, key := range slices.Sorted(maps.Keys(attributes)) {
-			value, isText := attributes[key].(string)
-			if strings.HasSuffix(key, "_status") && isText && strings.HasPrefix(value, "error: ") {
-				reasons = append(reasons, fmt.Sprintf("%s.%s failed: %s", name, key,
-					strings.TrimPrefix(value, "error: ")))
-			}
-		}
+		reasons = append(reasons, collectorErrors(name, node)...)
 	}
 	return missing, reasons
+}
+
+// collectorErrors returns the errors that collectors recorded on node, the node bound to
+// the check variable name. Collectors record an error as a fact named "*_status" with a
+// value that starts with "error: ".
+func collectorErrors(name string, node *graph.Node) []string {
+	var reasons []string
+	attributes := node.Attributes()
+	for _, key := range slices.Sorted(maps.Keys(attributes)) {
+		value, isText := attributes[key].(string)
+		if strings.HasSuffix(key, "_status") && isText && strings.HasPrefix(value, "error: ") {
+			reasons = append(reasons, fmt.Sprintf("%s.%s failed: %s", name, key,
+				strings.TrimPrefix(value, "error: ")))
+		}
+	}
+	return reasons
 }
 
 func (c *Check) render(finding *Finding, variables map[string]any) error {
