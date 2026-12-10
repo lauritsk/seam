@@ -3,67 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>seam report: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t}}{{end}}</title>
 <style>
-  :root { color-scheme: light dark; --muted: #6b7280; --line: #d1d5db; }
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2rem auto;
-         padding: 0 1rem; }
-  h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
-  .meta, .muted { color: var(--muted); }
-  .finding { border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem;
-             margin: 0.75rem 0; }
-  .badge { display: inline-block; padding: 0 0.5rem; border-radius: 4px;
-           font-size: 0.8rem; font-weight: 600; text-transform: uppercase; }
-  .fail { background: #fee2e2; color: #991b1b; }
-  .unknown { background: #fef3c7; color: #92400e; }
-  .pass { background: #dcfce7; color: #166534; }
-  table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
-  td, th { border-bottom: 1px solid var(--line); padding: 0.25rem 0.5rem;
-           text-align: left; vertical-align: top; }
-  code { font-size: 0.85em; word-break: break-all; }
+  :root {
+    color-scheme: light dark;
+    background: Canvas;
+    color: CanvasText;
+    --muted: light-dark(#4b5563, #9ca3af);
+    --line: light-dark(#d1d5db, #4b5563);
+    --fail: light-dark(#fee2e2, #7f1d1d);
+    --fail-text: light-dark(#991b1b, #fecaca);
+    --unknown: light-dark(#fef3c7, #78350f);
+    --unknown-text: light-dark(#92400e, #fde68a);
+    --pass: light-dark(#dcfce7, #14532d);
+    --pass-text: light-dark(#166534, #bbf7d0);
+  }
+  body { font: 15px/1.5 system-ui, sans-serif; max-inline-size: 960px; margin: 2rem auto;
+         padding-inline: 1rem; }
+  h1 { font-size: 1.5rem; margin-block-end: 0.25rem; }
+  h3 { font-size: 1rem; display: inline; }
+  .muted { color: var(--muted); }
+  article { border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem;
+            margin-block: 0.75rem; }
+  .badge { display: inline-block; padding-inline: 0.5rem; border: 1px solid transparent;
+           border-radius: 4px; font-size: 0.8rem; font-weight: 600;
+           text-transform: uppercase; }
+  .fail { background: var(--fail); color: var(--fail-text); }
+  .unknown { background: var(--unknown); color: var(--unknown-text); }
+  .pass { background: var(--pass); color: var(--pass-text); }
+  main { container-type: inline-size; }
+  table { border-collapse: collapse; inline-size: 100%; font-size: 0.85rem; }
+  td, th { border-block-end: 1px solid var(--line); padding: 0.25rem 0.5rem;
+           text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+  tbody th { font-weight: normal; }
+  code { font-size: 0.85em; overflow-wrap: anywhere; }
+  @container (width < 600px) {
+    table, thead, tbody, tr, th, td { display: block; }
+    thead { display: none; }
+    tr { border-block-end: 1px solid var(--line); padding-block: 0.5rem; }
+    td, th { border: 0; padding: 0; }
+  }
 </style>
 </head>
 <body>
+<header>
 <h1>seam report</h1>
-<p class="meta">Targets: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t}}{{end}}
- · started {{.StartedAt.Format "2006-01-02 15:04:05 MST"}}</p>
+<p class="muted">Targets: {{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t}}{{end}}
+ · started <time datetime="{{.StartedAt.Format "2006-01-02T15:04:05Z07:00"}}">
+ {{- .StartedAt.Format "2006-01-02 15:04:05 MST"}}</time></p>
 {{with counts .Findings}}<p>{{index . "fail"}} failed · {{index . "unknown"}} unknown ·
  {{index . "pass"}} passed</p>{{end}}
-
+</header>
+<main>
 <h2>Findings</h2>
 {{range .Findings}}{{if ne .Result "pass"}}
-<div class="finding">
+<article>
   <span class="badge {{.Result}}">{{.Result}}</span>
   {{if eq .Result "fail"}}<span class="badge">{{.Severity}}</span>{{end}}
-  <strong>{{.Title}}</strong>
-  <div class="muted"><code>{{.CheckID}}</code> v{{.CheckVersion}}
-    {{if gt .Instances 1}} · {{.Instances}} matches{{end}}</div>
+  <h3>{{.Title}}</h3>
+  <p class="muted"><code>{{.Key}}</code> · v{{.CheckVersion}}</p>
   {{if .Explanation}}<p>{{.Explanation}}</p>{{end}}
   {{if .Fixes}}<p><strong>Fix</strong></p><ul>{{range .Fixes}}<li>{{.}}</li>{{end}}</ul>{{end}}
-  <details><summary class="muted">Evidence nodes</summary><ul>
+  <details><summary>Evidence nodes</summary><ul>
     {{range $var, $id := .Bindings}}<li>{{$var}}: <code>{{$id}}</code></li>{{end}}
   </ul></details>
-</div>
+</article>
 {{end}}{{end}}
 {{with counts .Findings}}{{if not (or (index . "fail") (index . "unknown"))}}
 <p class="muted">No problems found.</p>{{end}}
-<details><summary class="muted">Passed checks ({{index . "pass"}})</summary><ul>
+<details><summary>Passed checks ({{index . "pass"}})</summary><ul>
   {{range $.Findings}}{{if eq .Result "pass"}}<li><code>{{.Key}}</code></li>{{end}}{{end}}
 </ul></details>{{end}}
 
 <h2>Graph</h2>
+<h3>Nodes</h3>
 <table>
-<tr><th>Node</th><th>Facts</th></tr>
-{{range .Graph.Nodes}}<tr><td><code>{{.ID}}</code></td><td>
+<thead><tr><th scope="col">Node</th><th scope="col">Facts</th></tr></thead>
+<tbody>
+{{range .Graph.Nodes}}<tr><th scope="row"><code>{{.ID}}</code></th><td>
   {{range .Facts}}<div><strong>{{.Name}}</strong> = {{.Value}}
     <span class="muted">({{.Kind}}, {{.Source}}{{if .Evidence}},
     evidence {{slice .Evidence 0 12}}{{end}})</span></div>{{end}}
 </td></tr>{{end}}
+</tbody>
 </table>
 <h3>Edges</h3>
 <table>
+<thead><tr><th scope="col">From</th><th scope="col">Edge</th><th scope="col">To</th></tr></thead>
+<tbody>
 {{range .Graph.Edges}}<tr><td><code>{{.From}}</code></td><td>{{.Type}}</td>
 <td><code>{{.To}}</code></td></tr>{{end}}
+</tbody>
 </table>
+</main>
 </body>
 </html>

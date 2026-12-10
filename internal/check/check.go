@@ -120,14 +120,17 @@ type Finding struct {
 	Result string `json:"result"`
 	// Key identifies the finding across scans. It is the check ID followed by the IDs of
 	// the nodes named in the check's FindingKey.
-	Key       string `json:"key"`
-	Instances int    `json:"instances"`
+	Key string `json:"key"`
+	// Instances is how many matches of the check share this key. For example, a check
+	// keyed on a hostname matches once for each of its mail servers or addresses.
+	Instances int `json:"instances"`
 	// Bindings maps each variable of the reported match to the ID of its node.
 	Bindings map[string]string `json:"bindings"`
 	// Explanation describes the problem when the result is a failure, or says why the
 	// check could not decide when the result is unknown.
-	Explanation string   `json:"explanation,omitempty"`
-	Fixes       []string `json:"fixes,omitempty"`
+	Explanation string `json:"explanation,omitempty"`
+	// Fixes lists the steps that resolve a failure.
+	Fixes []string `json:"fixes,omitempty"`
 	// Missing lists the required facts that were absent when the result is unknown.
 	Missing []string `json:"missing,omitempty"`
 }
