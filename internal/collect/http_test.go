@@ -60,7 +60,7 @@ func TestGetKeepsHeadersAsEvidence(t *testing.T) {
 		return http.ErrUseLastResponse // Like HTTP, keep the redirect instead of following it.
 	}
 
-	response, evidence, err := get(g, client, server.URL+"/")
+	response, body, evidence, err := get(g, client, server.URL+"/", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,12 +71,12 @@ func TestGetKeepsHeadersAsEvidence(t *testing.T) {
 	if !strings.HasPrefix(head, "HTTP/1.1 301") || !strings.Contains(head, "Location: https://") {
 		t.Errorf("evidence lacks the status line or headers: %q", head)
 	}
-	if strings.Contains(head, "a body") {
+	if len(body) != 0 || strings.Contains(head, "a body") {
 		t.Errorf("evidence holds the body: %q", head)
 	}
 
 	server.Close()
-	_, _, err = get(g, client, server.URL+"/")
+	_, _, _, err = get(g, client, server.URL+"/", 0)
 	if err == nil || strings.Contains(err.Error(), server.URL) {
 		t.Errorf("got %v, want an error that does not repeat the URL", err)
 	}

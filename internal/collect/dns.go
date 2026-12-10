@@ -6,8 +6,9 @@
 // connects to each address, records the certificate chain the server presents, and names
 // the CA that issued it using data from the Common CA Database (CCADB). [HTTP] records
 // whether the site redirects plain HTTP to HTTPS and tells browsers to keep using HTTPS.
-// [Mail] records the
-// hostname's mail servers and the DMARC and MTA-STS policies that protect its mail.
+// For a hostname that points to a known hosting service, it also records whether the
+// service still has a site for that hostname. [Mail] records
+// the hostname's mail servers and the DMARC and MTA-STS policies that protect its mail.
 //
 // When a lookup or connection fails, the failure is recorded as a fact instead of being
 // dropped. "We tried and it failed" is different from "we never tried", and checks depend
