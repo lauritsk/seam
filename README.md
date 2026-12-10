@@ -230,9 +230,9 @@ does the following.
    [Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
 2. Install the App on this repository only. Copy the App's **Client ID** and generate
    a private key. [Installing a GitHub App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app)
-3. In the repository's **Settings → Secrets and variables → Actions**, add the client
-   ID as the `RELEASE_APP_CLIENT_ID` variable and the full PEM file contents as the
-   `RELEASE_APP_PRIVATE_KEY` secret.
+3. In the repository's **Settings → Secrets and variables → Actions**, add two
+   repository secrets. Use `RELEASE_APP_CLIENT_ID` for the client ID and
+   `RELEASE_APP_PRIVATE_KEY` for the full PEM file contents.
 
 The workflow uses the private key to create a short-lived token scoped to this
 repository. It revokes the token when the job ends.
