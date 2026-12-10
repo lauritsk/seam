@@ -9,6 +9,9 @@ workflows:
         - 'docker/login-action@v4.8.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'github/gh-actions-lock@verify/v0.5.1'
+    '.github/workflows/release-please.yml':
+        - 'actions/create-github-app-token@v3.4.0'
+        - 'googleapis/release-please-action@v5.0.2'
     '.github/workflows/release.yml':
         - 'actions/attest@v4.2.2'
         - 'docker/bake-action@v7.5.0'
@@ -27,6 +30,11 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/create-github-app-token@v3.4.0':
+        ref: 'v3.4.0'
+        commit: 'sha1-f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
+        owner_id: 44036562
+        repo_id: 642580244
     'docker/bake-action@v7.5.0':
         ref: 'v7.5.0'
         commit: 'sha1-59cb1203cd42bcefd40a1b6d73b589e48c86040e'
@@ -52,6 +60,11 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
+    'googleapis/release-please-action@v5.0.2':
+        ref: 'v5.0.2'
+        commit: 'sha1-668c1de704f17c706ec89857d41bc761a4835d9a'
+        owner_id: 16785467
+        repo_id: 262236530
     'softprops/action-gh-release@v3.0.5':
         ref: 'v3.0.5'
         commit: 'sha1-88b783939ccdbabad21b9a37510aed7fad5f2e60'

@@ -1,14 +1,15 @@
 name: release
 
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   release:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -67,4 +68,3 @@ jobs:
       - uses: softprops/action-gh-release@v3.0.5
         with:
           files: dist/seam-*
-          generate_release_notes: true
