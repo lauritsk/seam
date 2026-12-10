@@ -47,10 +47,20 @@ RUN --mount=type=bind,target=. \
 FROM scratch AS binaries
 COPY --link --from=build /out/seam /
 
+# release-checksums gathers the four release binaries and writes SHA256SUMS for
+# them. The release-binaries target in docker-bake.hcl supplies each binary as a
+# build context named seam-<os>-<arch>, so build this with
+# `docker buildx bake release-binaries`.
+FROM base AS release-checksums
+WORKDIR /out
+COPY --link --from=seam-linux-amd64 /seam seam-linux-amd64
+COPY --link --from=seam-linux-arm64 /seam seam-linux-arm64
+COPY --link --from=seam-darwin-amd64 /seam seam-darwin-amd64
+COPY --link --from=seam-darwin-arm64 /seam seam-darwin-arm64
+RUN sha256sum seam-* > SHA256SUMS
+
 FROM scratch AS release-binaries
-ARG TARGETOS
-ARG TARGETARCH
-COPY --link --from=build /out/seam /seam-$TARGETOS-$TARGETARCH
+COPY --link --from=release-checksums /out/ /
 
 FROM base AS ccadb-sync
 RUN --mount=type=bind,target=. \

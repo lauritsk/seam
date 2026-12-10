@@ -34,12 +34,27 @@ docker run --rm ghcr.io/lauritsk/seam:0.1.0 scan example.com
 
 `seam --version` prints the version you have.
 
-The release workflow signs every binary and image with a record of the commit and workflow
-that built it. To check that a download really came from this repository, use the
+Each release also has a `SHA256SUMS` file with the SHA-256 checksum of every binary.
+Download it into the same folder as your binary to check that the download is complete
+and unchanged:
+
+```sh
+curl -LO https://github.com/lauritsk/seam/releases/latest/download/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+The `--ignore-missing` flag skips the binaries you did not download. On macOS, use
+`shasum -a 256 -c --ignore-missing SHA256SUMS` instead.
+
+A checksum only shows that the file matches the one in the release. It does not show who
+built it. For that stronger check, the release workflow signs every binary, the
+`SHA256SUMS` file and the image with a record of the commit and workflow that built them.
+To check that a download really came from this repository, use the
 [GitHub CLI](https://cli.github.com/):
 
 ```sh
 gh attestation verify seam-linux-amd64 --repo lauritsk/seam
+gh attestation verify SHA256SUMS --repo lauritsk/seam
 gh attestation verify oci://ghcr.io/lauritsk/seam:0.1.0 --repo lauritsk/seam
 ```
 
@@ -230,7 +245,8 @@ the following artifacts.
   `0.1.0`, `0.1`, and `latest`.
 - Binaries for Linux and macOS, each available for AMD64 and ARM64, attached to
   the GitHub release.
-- Attestations for the image and binaries that users can verify. [Verification instructions](#install)
+- A `SHA256SUMS` file with the checksum of each binary, attached to the GitHub release.
+- Attestations for the image, the binaries and `SHA256SUMS` that users can verify. [Verification instructions](#install)
 
 Release Please defaults to `1.0.0` for the first release. To choose another
 version, add a footer such as `Release-As: 0.1.0` to a commit on `main`.
@@ -255,10 +271,11 @@ repository. It revokes the token when the job ends.
 ### Build release binaries locally
 
 Set `VERSION` to the version without the `v` prefix. Docker Bake writes the binaries
-to `dist/`.
+and `SHA256SUMS` to `dist/`.
 
 ```sh
 VERSION=0.1.0 docker buildx bake release-binaries
+(cd dist && sha256sum -c SHA256SUMS)
 ```
 
 ## License
