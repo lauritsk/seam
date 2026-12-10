@@ -227,6 +227,8 @@ the following artifacts.
 
 Release Please defaults to `1.0.0` for the first release. To choose another
 version, add a footer such as `Release-As: 0.1.0` to a commit on `main`.
+When squash-merging a pull request, keep the footer in the final squash commit
+message. Release Please reads the commit on `main`, not the pull request description.
 [Release Please version overrides](https://github.com/googleapis/release-please#how-do-i-change-the-version-number)
 
 ### Set up Release Please
