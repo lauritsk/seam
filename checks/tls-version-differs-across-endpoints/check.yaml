@@ -1,0 +1,31 @@
+id: tls-version-differs-across-endpoints
+version: 1
+title: Servers for one hostname offer different TLS versions
+# Each pair of endpoints is compared once, because ep1 must sort before ep2. A hostname
+# with a single endpoint still matches, with ep1 and ep2 bound to the same endpoint. That
+# match passes, or gives unknown when the handshake failed.
+match:
+  - { var: h, type: Hostname }
+  - { var: ep1, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+  - { var: ip1, from: ep1, edge: AT_IP, type: IP }
+  - { var: ep2, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+  - { var: ip2, from: ep2, edge: AT_IP, type: IP }
+requires:
+  - ep1.tls_version
+  - ep2.tls_version
+when: ep1.key < ep2.key && ep1.tls_version != ep2.tls_version
+severity: low
+finding_key: [h]
+explain: >-
+  The best TLS version the server at {{.ip1.key}} offers for {{.h.key}} is
+  {{.ep1.tls_version}}, but the server at {{.ip2.key}} offers {{.ep2.tls_version}}. Every
+  server for one site should be set up the same way. A difference usually means one of
+  them is out of date or was forgotten, and visitors run into its problems only some of
+  the time.
+fix:
+  - >-
+    Find out which of {{.ip1.key}} and {{.ip2.key}} is the server you maintain, and give
+    the other one the same TLS settings.
+  - >-
+    If one of them no longer hosts {{.h.key}}, remove its address from the DNS records of
+    {{.h.key}}.
