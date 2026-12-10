@@ -1,0 +1,162 @@
+// Package collect gathers facts about a hostname from the network and records them in a
+// graph.
+//
+// [DNS] reads the hostname's addresses, any CNAME chain that leads to them, and the CAA
+// records that say which certificate authorities (CAs) may issue certificates for it. [TLS]
+// connects to each address and records the certificate chain the server presents.
+//
+// When a lookup or connection fails, the failure is recorded as a fact instead of being
+// dropped. "We tried and it failed" is different from "we never tried", and checks depend
+// on telling the two apart.
+package collect
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/miekg/dns"
+	"golang.org/x/net/publicsuffix"
+
+	"github.com/lauritsk/seam/internal/assert"
+	"github.com/lauritsk/seam/internal/graph"
+)
+
+const (
+	maxDNSLabels   = 127
+	ednsBufferSize = 1232
+	maxCNAMEChain  = 16
+	dnsSource      = "dns"
+)
+
+// DNSClient sends DNS queries to one resolver.
+type DNSClient struct {
+	// Server is the resolver's address as host:port, such as "1.1.1.1:53".
+	Server  string
+	Timeout time.Duration
+}
+
+// DNS records the hostname's IPv4 and IPv6 addresses, any CNAME chain that leads to them,
+// and the CAA records of the hostname and each of its parent domains. The hostname must
+// already be normalized with [NormalizeName].
+func DNS(g *graph.Graph, client *DNSClient, hostname string) {
+	collectAddresses(g, client, hostname)
+	collectCAA(g, client, hostname)
+}
+
+func collectAddresses(g *graph.Graph, client *DNSClient, hostname string) {
+	host := g.AddNode("Hostname", hostname)
+	for _, queryType := range []uint16{dns.TypeA, dns.TypeAAAA} {
+		factName := "dns_" + strings.ToLower(dns.TypeToString[queryType]) + "_status"
+		response, evidence, err := client.query(g, hostname, queryType)
+		if err != nil {
+			host.AddFact(dnsFact(factName, "error: "+err.Error(), graph.FactObserved, ""))
+			continue
+		}
+		rcode := dns.RcodeToString[response.Rcode]
+		host.AddFact(dnsFact(factName, rcode, graph.FactObserved, evidence))
+		recordAnswers(g, response.Answer)
+	}
+}
+
+func recordAnswers(g *graph.Graph, answers []dns.RR) {
+	for _, answer := range answers {
+		owner := g.AddNode("Hostname", NormalizeName(answer.Header().Name))
+		switch record := answer.(type) {
+		case *dns.CNAME:
+			g.AddEdge(owner, "ALIAS_OF", g.AddNode("Hostname", NormalizeName(record.Target)))
+		case *dns.A:
+			g.AddEdge(owner, "RESOLVES_TO", g.AddNode("IP", record.A.String()))
+		case *dns.AAAA:
+			g.AddEdge(owner, "RESOLVES_TO", g.AddNode("IP", record.AAAA.String()))
+		}
+	}
+}
+
+func collectCAA(g *graph.Graph, client *DNSClient, hostname string) {
+	name := hostname
+	for range maxDNSLabels {
+		node := g.AddNode("Hostname", name)
+		response, evidence, err := client.query(g, name, dns.TypeCAA)
+		if err != nil {
+			node.AddFact(dnsFact("caa_status", "error: "+err.Error(), graph.FactObserved, ""))
+		} else {
+			rcode := dns.RcodeToString[response.Rcode]
+			node.AddFact(dnsFact("caa_status", rcode, graph.FactObserved, evidence))
+			// A name that does not exist has no records, so the search goes on to its parent.
+			if response.Rcode == dns.RcodeSuccess || response.Rcode == dns.RcodeNameError {
+				records := caaRecords(response.Answer)
+				node.AddFact(dnsFact("caa_records", records, graph.FactDeclared, evidence))
+			}
+		}
+		_, parent, hasParent := strings.Cut(name, ".")
+		if !hasParent || IsPublicSuffix(parent) {
+			return
+		}
+		g.AddEdge(node, "CHILD_OF", g.AddNode("Hostname", parent))
+		name = parent
+	}
+	assert.True(false, "a dns name cannot have more labels than the protocol allows")
+}
+
+func caaRecords(answers []dns.RR) []any {
+	records := []any{}
+	for _, answer := range answers {
+		record, isCAA := answer.(*dns.CAA)
+		if !isCAA {
+			continue
+		}
+		records = append(records, map[string]any{
+			"flag":  int(record.Flag),
+			"tag":   strings.ToLower(record.Tag),
+			"value": record.Value,
+		})
+	}
+	return records
+}
+
+func (c *DNSClient) query(g *graph.Graph, name string, queryType uint16) (*dns.Msg, string, error) {
+	message := new(dns.Msg)
+	message.SetQuestion(dns.Fqdn(name), queryType)
+	message.RecursionDesired = true
+	message.SetEdns0(ednsBufferSize, false)
+
+	client := &dns.Client{Net: "udp", Timeout: c.Timeout}
+	response, _, err := client.Exchange(message, c.Server)
+	if err != nil {
+		return nil, "", err
+	}
+	if response.Truncated {
+		client.Net = "tcp"
+		response, _, err = client.Exchange(message, c.Server)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	wire, err := response.Pack()
+	if err != nil {
+		return nil, "", fmt.Errorf("pack response for evidence: %w", err)
+	}
+	return response, g.PutBlob(wire), nil
+}
+
+func dnsFact(name string, value any, kind graph.FactKind, evidence string) graph.Fact {
+	return graph.Fact{
+		Name: name, Value: value, Kind: kind, Source: dnsSource,
+		Tier: graph.TierPassive, Evidence: evidence,
+	}
+}
+
+// NormalizeName lowercases a DNS name and removes any trailing dot, so that "Example.COM."
+// and "example.com" refer to the same node.
+func NormalizeName(name string) string {
+	return strings.ToLower(strings.TrimSuffix(name, "."))
+}
+
+// IsPublicSuffix reports whether name is a public suffix, such as "com" or "co.uk", under
+// which anyone can register a domain. A single-label name that is not on the public suffix
+// list, such as "localhost", also counts as one.
+func IsPublicSuffix(name string) bool {
+	suffix, _ := publicsuffix.PublicSuffix(name)
+	return suffix == name
+}
