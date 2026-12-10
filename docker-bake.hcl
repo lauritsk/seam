@@ -23,11 +23,26 @@ target "binaries" {
   output    = ["type=local,dest=bin"]
 }
 
-target "release-binaries" {
+# Builds the seam binary for one release platform. These targets write no files
+# themselves. release-binaries passes all four to the Dockerfile as build
+# contexts, so that one stage can see every binary and write SHA256SUMS for them.
+target "release-binary" {
+  name      = "release-binary-${os}-${arch}"
+  matrix    = { os = ["linux", "darwin"], arch = ["amd64", "arm64"] }
   inherits  = ["binaries"]
-  target    = "release-binaries"
-  platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"]
-  output    = ["type=local,dest=dist,platform-split=false"]
+  platforms = ["${os}/${arch}"]
+  output    = ["type=cacheonly"]
+}
+
+target "release-binaries" {
+  target = "release-binaries"
+  contexts = {
+    seam-linux-amd64  = "target:release-binary-linux-amd64"
+    seam-linux-arm64  = "target:release-binary-linux-arm64"
+    seam-darwin-amd64 = "target:release-binary-darwin-amd64"
+    seam-darwin-arm64 = "target:release-binary-darwin-arm64"
+  }
+  output = ["type=local,dest=dist"]
 }
 
 target "ccadb" {

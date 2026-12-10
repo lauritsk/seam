@@ -64,7 +64,11 @@ jobs:
           create-storage-record: false
       - uses: actions/attest@v4.2.2
         with:
-          subject-path: dist/seam-*
+          subject-path: |
+            dist/seam-*
+            dist/SHA256SUMS
       - uses: softprops/action-gh-release@v3.0.5
         with:
-          files: dist/seam-*
+          files: |
+            dist/seam-*
+            dist/SHA256SUMS
