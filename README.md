@@ -143,6 +143,86 @@ It scans the subdomains it finds there, up to 64 hostnames in all. The lookup go
 does not answer, so those services learn which domains you scan. Without `--ct`, seam
 contacts no one but the domain's own servers and your DNS resolver.
 
+## GitHub Action
+
+This repository is also a GitHub Action that runs `seam scan` in a workflow. It downloads
+the seam binary from a release, and uses `gh attestation verify` to make sure the release
+workflow built it, as described in [Install](#install). The text report appears in the
+step's log. The action runs on Linux and macOS runners, on amd64 and arm64, and needs the
+GitHub CLI, which GitHub-hosted runners include.
+
+This workflow scans two hostnames every morning. It keeps the JSON output of each run in
+the Actions cache and passes it to the next run as the baseline, so the job fails once
+when something breaks instead of every day. It also uploads the SARIF output to code
+scanning, where each failure becomes an alert.
+
+```yaml
+name: seam
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # to upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: seam-baseline.json
+          key: seam-baseline-${{ github.run_id }}
+          restore-keys: seam-baseline-
+      - id: seam
+        uses: lauritsk/seam@v0.2.0
+        with:
+          targets: example.com www.example.com
+          fail-on: medium
+          baseline-file: seam-baseline.json
+          output-files: json=seam-baseline.json
+      - if: ${{ !cancelled() && hashFiles('seam-baseline.json') != '' }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: seam-baseline.json
+          key: seam-baseline-${{ github.run_id }}
+      - if: ${{ !cancelled() && steps.seam.outputs.sarif-file != '' }}
+        uses: github/codeql-action/upload-sarif@v4.39.6
+        with:
+          sarif_file: ${{ steps.seam.outputs.sarif-file }}
+          category: seam
+```
+
+Each run saves its baseline under a new cache key, and the next run restores the newest
+one. GitHub deletes cache entries that nobody has used for 7 days, so after a longer break
+the next run starts again without a baseline. The checkout is there for code scanning,
+which links each alert to a commit, and for the `checks-directory` input, which reads a
+directory in your repository.
+
+When you use the action by a release tag, as in `lauritsk/seam@v0.2.0`, it runs that
+release of seam. To pin the action to a commit SHA instead, as many security guides
+advise, also set the `version` input to the release you want. The action stops with an
+error if you leave it out, so that the seam you run never changes without you choosing it:
+
+```yaml
+- uses: lauritsk/seam@<commit SHA> # v0.2.0
+  with:
+    version: v0.2.0
+    targets: example.com
+```
+
+The step fails when a check fails, and when seam cannot run. Set `report-only` to `true`
+to let the step pass when checks fail, and read the `exit-code` output in a later step.
+[`action.yml`](action.yml) describes every input and output.
+
 ## Checks
 
 | Check | Fails when |
@@ -243,10 +323,11 @@ Checks are YAML files in `checks/<id>/check.yaml`. Each one comes with test grap
 format is documented on the `Definition` type in `internal/check`.
 
 CI runs `bake --check` and `bake validate` on every push to `main` and on every pull
-request. It also checks that `.github/workflows/actions.lock` records the exact commit of
-every action the workflows use. After you change a `uses:` line, update that file with
-`gh actions-lock`, from the [gh-actions-lock](https://github.com/github/gh-actions-lock)
-extension.
+request. It also builds seam and runs the [GitHub Action](#github-action) from the checkout
+against it, with the test check in `action/testdata/checks`. Finally, it checks that
+`.github/workflows/actions.lock` records the exact commit of every action the workflows
+use. After you change a `uses:` line, update that file with `gh actions-lock`, from the
+[gh-actions-lock](https://github.com/github/gh-actions-lock) extension.
 
 Dependabot opens pull requests for new versions of the actions, Go modules, and base
 images. Pulling images from `dhi.io` needs the repository secrets `DHI_USERNAME` and
@@ -276,6 +357,10 @@ the following artifacts.
   the GitHub release.
 - A `SHA256SUMS` file with the checksum of each binary, attached to the GitHub release.
 - Attestations for the image, the binaries and `SHA256SUMS` that users can verify. [Verification instructions](#install)
+
+The same tag is the version of the [GitHub Action](#github-action), which downloads the
+binaries from the release with that tag. Workflows that use the action at a new tag fail
+until the `release` workflow has attached the binaries.
 
 Release Please defaults to `1.0.0` for the first release. To choose another
 version, add a footer such as `Release-As: 0.1.0` to a commit on `main`.
