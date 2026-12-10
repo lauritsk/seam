@@ -49,6 +49,34 @@ const (
 //   - When it does, the endpoint has the same TLS facts and certificate chain that [TLS]
 //     records for a web server, checked against the mail server's name.
 //
+// A TLSA record is a DNS record that names the certificate, or the public key, that a
+// server presents. DANE is the standard that uses TLSA records to protect mail: a mail
+// domain publishes them for its mail servers, and sending servers that support DANE
+// deliver mail only over TLS, and only to a server whose certificate matches. The records
+// count only when the DNS zone is signed with DNSSEC, so that an attacker cannot forge
+// them. Mail looks up each mail server's TLSA records at _25._tcp.<server> before it
+// connects, and records the outcome as tlsa_status on the server: the DNS response code,
+// such as "NOERROR", or "error: ..." when the lookup gave no definite answer.
+//
+// When the server has TLSA records, or the lookup failed, Mail links the server's
+// Hostname node by a HAS_DANE_POLICY edge to a Policy node with these facts:
+//
+//   - lookup_status is "ok", or the same "error: ..." as tlsa_status.
+//   - records lists every record, each with its usage, selector, matching_type, and data,
+//     as RFC 6698 defines them. usage says what the record must match, selector says
+//     whether it covers the whole certificate or only its public key, and matching_type
+//     says whether data is that content itself or its SHA-256 or SHA-512 hash.
+//   - usable_record_count is how many of the records a sending mail server uses. RFC 7672
+//     tells senders to use only usage 2 and 3 records, so seam ignores usage 0 and 1.
+//   - dnssec_authenticated says whether the resolver reported that the answer passed
+//     DNSSEC validation. seam does not validate DNSSEC itself. It trusts the resolver's
+//     Authenticated Data (AD) flag, which a resolver that does not validate never sets.
+//
+// A server without TLSA records gets no Policy node, so checks about DANE skip it. A
+// server whose lookup failed gets one, so those checks report an unknown result instead
+// of skipping a server that may use DANE. Mail does not look up TLSA records for websites
+// at _443._tcp, because browsers do not use DANE.
+//
 // Mail reads the mail servers' addresses through client, the same way [DNS] does.
 func Mail(g *graph.Graph, client *DNSClient, hostname string, timeout time.Duration) {
 	host := g.AddNode("Hostname", hostname)
@@ -58,6 +86,7 @@ func Mail(g *graph.Graph, client *DNSClient, hostname string, timeout time.Durat
 		if _, resolved := server.Value("dns_a_status"); !resolved {
 			collectAddresses(g, client, server.Key)
 		}
+		collectTLSA(g, client, server)
 	}
 	collectMailServers(g, host, smtpPort, timeout)
 	spf, evidence, known := txtRecords(g, client, host, hostname, "v=spf1", "spf_status")

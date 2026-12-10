@@ -10,7 +10,8 @@
 // service still has a site for that hostname. [Mail] records the hostname's mail servers
 // and the SPF, DMARC, and MTA-STS policies that protect its mail. It also connects to each
 // mail server and records whether it accepts encrypted connections and which certificate
-// it presents.
+// it presents. A mail server can publish TLSA records in DNS that name the certificate it
+// should present, which is how DANE protects mail. Mail records those records too.
 //
 // When a lookup or connection fails, the failure is recorded as a fact instead of being
 // dropped. "We tried and it failed" is different from "we never tried", and checks depend
@@ -37,6 +38,12 @@ const (
 )
 
 // DNSClient sends DNS queries to one resolver.
+//
+// Every query sets the Authenticated Data (AD) flag. That asks a resolver that checks
+// DNSSEC signatures to say in its answer whether the records passed the check (RFC 6840,
+// section 5.7). seam reads the answer's flag to tell whether a mail server's TLSA records
+// are signed, because sending servers ignore TLSA records that are not. The flag needs no
+// signatures in the answer, so seam does not ask for them, and answers stay small.
 type DNSClient struct {
 	// Server is the resolver's address as host:port, such as "1.1.1.1:53".
 	Server  string
@@ -136,10 +143,13 @@ func caaRecords(answers []dns.RR) []any {
 	return records
 }
 
+// query sends one question to the resolver, as [DNSClient] describes, and returns the
+// answer with the ID of the blob that stores it as evidence.
 func (c *DNSClient) query(g *graph.Graph, name string, queryType uint16) (*dns.Msg, string, error) {
 	message := new(dns.Msg)
 	message.SetQuestion(dns.Fqdn(name), queryType)
 	message.RecursionDesired = true
+	message.AuthenticatedData = true
 	message.SetEdns0(ednsBufferSize, false)
 
 	client := &dns.Client{Net: "udp", Timeout: c.Timeout}
