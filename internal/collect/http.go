@@ -2,6 +2,8 @@ package collect
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -32,6 +34,16 @@ const httpSource = "http"
 // service answered with the page it shows for a name that nobody has claimed, as
 // service_unclaimed. If neither request returns a page, service_unclaimed is left out.
 func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
+	collectWebsite(g, hostname, "http://"+hostname+"/", "https://"+hostname+"/", nil, timeout)
+}
+
+// collectWebsite does the work of [HTTP]. It requests httpURL over plain HTTP and httpsURL
+// over HTTPS, and trusts the certificate authorities in roots for HTTPS. [HTTP] passes the
+// hostname's home page on the default ports and a nil roots, which means the system's
+// certificate authorities. Tests pass URLs with the ports of local servers, and roots
+// that trust the servers' certificates.
+func collectWebsite(g *graph.Graph, hostname string, httpURL string, httpsURL string,
+	roots *x509.CertPool, timeout time.Duration) {
 	host := g.AddNode("Hostname", hostname)
 	addresses := resolvedAddresses(g, host)
 	if len(addresses) == 0 {
@@ -44,6 +56,7 @@ func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
 		Transport: &http.Transport{
 			DialContext:       dialFirst(addresses, timeout),
 			DisableKeepAlives: true,
+			TLSClientConfig:   &tls.Config{RootCAs: roots},
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -62,7 +75,7 @@ func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
 		bodyLimit = maxServiceBodyBytes
 	}
 
-	response, body, evidence, err := get(g, client, "http://"+hostname+"/", bodyLimit)
+	response, body, evidence, err := get(g, client, httpURL, bodyLimit)
 	if err != nil {
 		site.AddFact(httpFact("http_status", "error: "+err.Error(), graph.FactObserved, ""))
 		if errors.Is(err, syscall.ECONNREFUSED) {
@@ -77,7 +90,7 @@ func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
 		pages = append(pages, servicePage{response.StatusCode, body, evidence})
 	}
 
-	response, body, evidence, err = get(g, client, "https://"+hostname+"/", bodyLimit)
+	response, body, evidence, err = get(g, client, httpsURL, bodyLimit)
 	if err != nil {
 		site.AddFact(httpFact("https_status", "error: "+err.Error(), graph.FactObserved, ""))
 	} else {

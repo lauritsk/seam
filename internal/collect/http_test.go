@@ -1,11 +1,15 @@
 package collect
 
 // Goal: the HTTP collector must reach the servers that DNS returned rather than whatever the
-// local resolver says, and keep the response headers as evidence.
-// Method: loopback servers for dialing and fetching.
+// local resolver says, keep the response headers as evidence, record whether plain HTTP
+// serves the site or redirects to HTTPS, read the HSTS header, and record a refused
+// connection as an error.
+// Method: plain HTTP and HTTPS servers on loopback, and a loopback port that nothing
+// listens on.
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"net"
 	"net/http"
@@ -79,5 +83,99 @@ func TestGetKeepsHeadersAsEvidence(t *testing.T) {
 	_, _, _, err = get(g, client, server.URL+"/", 0)
 	if err == nil || strings.Contains(err.Error(), server.URL) {
 		t.Errorf("got %v, want an error that does not repeat the URL", err)
+	}
+}
+
+// closedPort returns a loopback port that nothing listens on, so connecting is refused.
+func closedPort(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = listener.Close()
+	return port
+}
+
+// scanWebsite requests name's home page from 127.0.0.1, over plain HTTP on httpPort and
+// over HTTPS on httpsPort, trusting roots for HTTPS. It returns the graph and the Website
+// node that collectWebsite records.
+func scanWebsite(t *testing.T, name string, httpPort string, httpsPort string,
+	roots *x509.CertPool) (*graph.Graph, *graph.Node) {
+	t.Helper()
+	g := loopbackGraph(name)
+	httpURL := "http://" + net.JoinHostPort(name, httpPort) + "/"
+	httpsURL := "https://" + net.JoinHostPort(name, httpsPort) + "/"
+	collectWebsite(g, name, httpURL, httpsURL, roots, 5*time.Second)
+	sites := g.NodesOfType("Website")
+	if len(sites) != 1 || sites[0].Key != name {
+		t.Fatalf("got websites %v, want %s", sites, name)
+	}
+	return g, sites[0]
+}
+
+func TestHTTPRecordsARedirectToHTTPS(t *testing.T) {
+	const name = "secure.example.com"
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://"+name+"/", http.StatusMovedPermanently)
+	}))
+	t.Cleanup(plain.Close)
+	// Trust the self-signed certificate, so that the HTTPS request succeeds.
+	certificate := selfSignedCertificate(t, name)
+	trusted, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(trusted)
+	httpsPort := startTLSServer(t, certificate, http.HandlerFunc(
+		func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Strict-Transport-Security", "max-age=63072000")
+			_, _ = w.Write([]byte("secure"))
+		}))
+	g, site := scanWebsite(t, name, serverPort(t, plain), httpsPort, roots)
+
+	want := map[string]any{
+		"http_status": "301 Moved Permanently", "plain_http_content": false,
+		"https_status": "200 OK", "hsts": "max-age=63072000",
+	}
+	for fact, value := range want {
+		if got := factValue(t, g, site.ID, fact); got != value {
+			t.Errorf("%s: got %v, want %v", fact, got, value)
+		}
+	}
+}
+
+func TestHTTPRecordsPlainHTTPContent(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("plain"))
+	}))
+	t.Cleanup(plain.Close)
+	g, site := scanWebsite(t, "plain.example.com", serverPort(t, plain), closedPort(t), nil)
+
+	if got := factValue(t, g, site.ID, "http_status"); got != "200 OK" {
+		t.Errorf("http_status: got %v, want 200 OK", got)
+	}
+	if got := factValue(t, g, site.ID, "plain_http_content"); got != true {
+		t.Errorf("plain_http_content: got %v, want true", got)
+	}
+}
+
+func TestHTTPRecordsARefusedConnection(t *testing.T) {
+	g, site := scanWebsite(t, "refused.example.com", closedPort(t), closedPort(t), nil)
+
+	for _, fact := range []string{"http_status", "https_status"} {
+		status, _ := factValue(t, g, site.ID, fact).(string)
+		if !strings.HasPrefix(status, "error: ") || !strings.Contains(status, "refused") {
+			t.Errorf("%s: got %q, want a refused connection", fact, status)
+		}
+	}
+	// Nothing answers over plain HTTP, so plain HTTP serves no content.
+	if got := factValue(t, g, site.ID, "plain_http_content"); got != false {
+		t.Errorf("plain_http_content: got %v, want false", got)
 	}
 }

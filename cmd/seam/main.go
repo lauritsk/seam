@@ -404,7 +404,7 @@ func scanTargets(targets []string, loaded []*check.Check, chosen options) (repor
 	g := graph.New()
 	given := len(targets)
 	if chosen.ct {
-		targets = discoverTargets(g, targets, chosen.timeout)
+		targets = discoverTargets(g, targets, chosen.timeout, collect.CT)
 	}
 	scan := report.Scan{Targets: targets, StartedAt: time.Now().UTC()}
 	client := &collect.DNSClient{Server: chosen.resolver, Timeout: chosen.timeout}
@@ -455,8 +455,15 @@ func scanTarget(
 // discoverTargets returns targets followed by the subdomains that Certificate Transparency
 // logs list under each target's registrable domain, sorted, up to maxTargets in all. The
 // registrable domain is the one its owner registered, such as example.com for
-// www.example.com. discoverTargets records the outcome of each lookup in g.
-func discoverTargets(g *graph.Graph, targets []string, timeout time.Duration) []string {
+// www.example.com.
+//
+// lookup searches the logs once for each registrable domain. It returns the names the logs
+// list for the domain and records the outcome of the search in g. scanTargets passes
+// [collect.CT]. Tests pass a fake that needs no network.
+func discoverTargets(
+	g *graph.Graph, targets []string, timeout time.Duration,
+	lookup func(g *graph.Graph, domain string, timeout time.Duration) ([]string, error),
+) []string {
 	seen := map[string]bool{}
 	for _, target := range targets {
 		seen[target] = true
@@ -470,7 +477,7 @@ func discoverTargets(g *graph.Graph, targets []string, timeout time.Duration) []
 			continue
 		}
 		searched[domain] = true
-		names, err := collect.CT(g, domain, timeout)
+		names, err := lookup(g, domain, timeout)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "seam: no Certificate Transparency results for %s: %v\n",
 				domain, err)
