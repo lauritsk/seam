@@ -35,7 +35,7 @@ FROM base AS vulncheck
 RUN --mount=type=bind,target=. \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...
+    go tool govulncheck -test ./...
 
 FROM base AS build
 ARG TARGETOS
