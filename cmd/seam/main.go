@@ -167,14 +167,24 @@ func run(arguments []string) error {
 	if err := writeOutputs(options.outputs, scan, text); err != nil {
 		return err
 	}
-	threshold := slices.Index(check.Severities, options.failOn)
-	for _, finding := range scan.Findings {
-		if slices.Contains(added, finding.Key) &&
-			slices.Index(check.Severities, finding.Severity) >= threshold {
-			return errChecksFailed
-		}
+	if hasNewFailure(scan.Findings, added, options.failOn) {
+		return errChecksFailed
 	}
 	return nil
+}
+
+// hasNewFailure reports whether any finding whose key is in added has at least the severity
+// failOn. If it does, seam exits with status 1. added holds the keys of the failures that
+// are new since the baseline, or of every failure when there is no baseline.
+func hasNewFailure(findings []check.Finding, added []string, failOn string) bool {
+	threshold := slices.Index(check.Severities, failOn)
+	for _, finding := range findings {
+		if slices.Contains(added, finding.Key) &&
+			slices.Index(check.Severities, finding.Severity) >= threshold {
+			return true
+		}
+	}
+	return false
 }
 
 type options struct {
