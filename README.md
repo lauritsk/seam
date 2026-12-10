@@ -25,14 +25,15 @@ docker compose run --rm seam scan example.com
 ```
 
 ```
-seam scan [-all] [-baseline file] [-resolver host:port] [-timeout 5s]
-          [-json file] [-html file] hostname...
+seam scan [-all] [-baseline file] [-checks directory] [-resolver host:port]
+          [-timeout 5s] [-json file] [-html file] hostname...
 ```
 
 | Flag | Description |
 | --- | --- |
 | `-all` | Also list passed checks. By default only failures and unknowns are listed. |
 | `-baseline` | Compare with an earlier `-json` file. Only new failures change the exit status. |
+| `-checks` | Also run your own checks from a directory. See [Writing checks](#writing-checks). |
 | `-resolver` | DNS resolver to query. Defaults to the first resolver in `/etc/resolv.conf`. |
 | `-timeout` | Time limit for each DNS query and TLS handshake. Defaults to 5s, at most 1m. |
 | `-json` | Write the findings, the full graph, and the raw evidence as JSON. |
@@ -77,6 +78,40 @@ and only to the mail servers its policy lists.
 
 By default, seam lists only failures and unknown results. An unknown result explains what
 was missing, for example a TLS handshake that failed.
+
+## Writing checks
+
+A check is a YAML file, not code. It names a pattern of connected nodes to look for, a
+condition that decides whether a match is a problem, and text that explains the problem and
+how to fix it. Put each check in its own directory, named after its ID:
+
+```
+my-checks/
+  tls-legacy-version/
+    check.yaml
+```
+
+```yaml
+id: tls-legacy-version
+version: 1
+title: Server offers nothing newer than TLS 1.1
+match:
+  - { var: h, type: Hostname }
+  - { var: ep, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+requires: [ep.tls_version]
+when: ep.tls_version in ["TLS 1.0", "TLS 1.1"]
+severity: medium
+finding_key: [h]
+explain: >-
+  The best version {{.h.key}} offers is {{.ep.tls_version}}, which browsers no longer
+  accept.
+fix:
+  - Turn on TLS 1.2 and 1.3 on the servers for {{.h.key}}.
+```
+
+Run it with `seam scan -checks my-checks example.com`. The `Definition` type in
+`internal/check` documents every field, and the built-in checks in `checks/` are working
+examples. Use `-json` to see the nodes, edges, and facts a scan records.
 
 ## Development
 

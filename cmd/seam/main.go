@@ -19,6 +19,10 @@
 //		Compare with an earlier scan saved with -json. New failures are marked, failures
 //		that went away are listed, and only new failures change the exit status. A
 //		missing file counts as a scan with no failures.
+//	-checks directory
+//		Also run the checks in this directory, each in its own <id>/check.yaml. The
+//		check package documents the file format. A check may not reuse the ID of a
+//		built-in check.
 //	-resolver host:port
 //		Query this DNS resolver. The default is the first resolver in
 //		/etc/resolv.conf, or 1.1.1.1:53 if there is none.
@@ -69,8 +73,8 @@ const (
 	// maxParallelTargets keeps a large scan from opening hundreds of connections at once.
 	maxParallelTargets = 8
 	resolverFallback   = "1.1.1.1:53"
-	usage              = "usage: seam scan [-all] [-baseline file] [-resolver host:port] " +
-		"[-timeout 5s] [-json file] [-html file] hostname..."
+	usage              = "usage: seam scan [-all] [-baseline file] [-checks directory] " +
+		"[-resolver host:port] [-timeout 5s] [-json file] [-html file] hostname..."
 )
 
 // errChecksFailed reports that the scan completed and at least one check failed.
@@ -93,6 +97,8 @@ func run(arguments []string) error {
 	}
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	all := flags.Bool("all", false, "also list the checks that passed")
+	checksDirectory := flags.String("checks", "",
+		"also run the checks in `directory`, each in <id>/check.yaml")
 	baselinePath := flags.String("baseline", "",
 		"compare with an earlier scan saved with -json to `file`")
 	resolver := flags.String("resolver", "",
@@ -115,6 +121,10 @@ func run(arguments []string) error {
 	if *resolver == "" {
 		*resolver = systemResolver()
 	}
+	loaded, err := loadChecks(*checksDirectory)
+	if err != nil {
+		return err
+	}
 	var baseline []check.Finding
 	if *baselinePath != "" {
 		if baseline, err = readFindings(*baselinePath); err != nil {
@@ -122,7 +132,7 @@ func run(arguments []string) error {
 		}
 	}
 
-	scan, err := scanTargets(targets, *resolver, *timeout)
+	scan, err := scanTargets(targets, loaded, *resolver, *timeout)
 	if err != nil {
 		return err
 	}
@@ -207,13 +217,41 @@ func systemResolver() string {
 	return net.JoinHostPort(config.Servers[0], config.Port)
 }
 
-// scanTargets collects each target into its own graph, in parallel, then merges the graphs
-// and runs the checks over the result.
-func scanTargets(targets []string, resolver string, timeout time.Duration) (report.Scan, error) {
+// loadChecks returns the built-in checks plus any checks in directory. A check in directory
+// may not reuse the ID of a built-in check, so it cannot quietly replace one.
+func loadChecks(directory string) ([]*check.Check, error) {
 	loaded, err := check.Load(checks.Files)
 	if err != nil {
-		return report.Scan{}, fmt.Errorf("load checks: %w", err)
+		return nil, fmt.Errorf("built-in checks: %w", err)
 	}
+	if directory == "" {
+		return loaded, nil
+	}
+	extra, err := check.Load(os.DirFS(directory))
+	if err != nil {
+		return nil, fmt.Errorf("checks in %s: %w", directory, err)
+	}
+	if len(extra) == 0 {
+		return nil, fmt.Errorf("no <id>/check.yaml files in %s", directory)
+	}
+	builtIn := map[string]bool{}
+	for _, current := range loaded {
+		builtIn[current.ID] = true
+	}
+	for _, current := range extra {
+		if builtIn[current.ID] {
+			return nil, fmt.Errorf("checks in %s: %q is a built-in check", directory, current.ID)
+		}
+	}
+	return append(loaded, extra...), nil
+}
+
+// scanTargets collects each target into its own graph, in parallel, then merges the graphs
+// and runs the checks over the result.
+func scanTargets(
+	targets []string, loaded []*check.Check, resolver string, timeout time.Duration,
+) (report.Scan, error) {
+	var err error
 	scan := report.Scan{Targets: targets, StartedAt: time.Now().UTC()}
 	client := &collect.DNSClient{Server: resolver, Timeout: timeout}
 	graphs := make([]*graph.Graph, len(targets))
