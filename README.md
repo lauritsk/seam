@@ -203,23 +203,53 @@ images. Pulling images from `dhi.io` needs the repository secrets `DHI_USERNAME`
 
 ## Releasing
 
-First refresh the CA data, which is built into seam, and commit it if it changed:
+Before merging a release pull request, refresh the CA data that seam embeds. Commit
+any changes to `main` so the release includes them.
 
 ```sh
 docker buildx bake ccadb
 ```
 
-Then push a tag such as `v0.1.0` on a commit that passed CI. The release workflow:
+Release Please uses commit messages on `main` to propose a version and update
+`CHANGELOG.md` in a release pull request. Write commit messages using Conventional
+Commits. [Conventional Commits specification](https://www.conventionalcommits.org/)
+Check the proposed version and changelog, then merge the pull request after CI passes.
+Release Please publishes a GitHub release with a tag such as `v0.1.0`. The
+`release` workflow builds from that tag. Once it succeeds, the release includes
+the following artifacts.
 
-- Pushes the image to `ghcr.io/lauritsk/seam` for linux/amd64 and linux/arm64, tagged
-  `0.1.0`, `0.1`, and `latest`, with a list of the software it contains (an SBOM).
-- Attaches the binaries to a GitHub release with generated release notes.
-- Signs the image and each binary, as described in [Install](#install).
+- An image at `ghcr.io/lauritsk/seam` for `linux/amd64` and `linux/arm64`
+  with a software bill of materials (SBOM). For `v0.1.0`, the image tags are
+  `0.1.0`, `0.1`, and `latest`.
+- Binaries for Linux and macOS, each available for AMD64 and ARM64, attached to
+  the GitHub release.
+- Attestations for the image and binaries that users can verify. [Verification instructions](#install)
 
-To build the release binaries locally:
+Release Please defaults to `1.0.0` for the first release. To choose another
+version, add a footer such as `Release-As: 0.1.0` to a commit on `main`.
+[Release Please version overrides](https://github.com/googleapis/release-please#how-do-i-change-the-version-number)
+
+### Set up Release Please
+
+1. Create a private GitHub App with webhooks disabled. Under repository permissions,
+   give it **Read and write** access to **Contents** and **Pull requests**.
+   [Registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+2. Install the App on this repository only. Copy the App's **Client ID** and generate
+   a private key. [Installing a GitHub App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app)
+3. In the repository's **Settings → Secrets and variables → Actions**, add two
+   repository secrets. Use `RELEASE_APP_CLIENT_ID` for the client ID and
+   `RELEASE_APP_PRIVATE_KEY` for the full PEM file contents.
+
+The workflow uses the private key to create a short-lived token scoped to this
+repository. It revokes the token when the job ends.
+
+### Build release binaries locally
+
+Set `VERSION` to the version without the `v` prefix. Docker Bake writes the binaries
+to `dist/`.
 
 ```sh
-VERSION=<version> docker buildx bake release-binaries   # into ./dist
+VERSION=0.1.0 docker buildx bake release-binaries
 ```
 
 ## License
