@@ -165,7 +165,7 @@ func parseTargets(arguments []string) ([]string, error) {
 		if net.ParseIP(name) != nil {
 			return nil, fmt.Errorf("%q: give a hostname, not an IP address", argument)
 		}
-		if _, valid := dns.IsDomainName(name); !valid {
+		if !validHostname(name) {
 			return nil, fmt.Errorf("%q is not a valid hostname", argument)
 		}
 		if collect.IsPublicSuffix(name) {
@@ -174,6 +174,28 @@ func parseTargets(arguments []string) ([]string, error) {
 		targets = append(targets, name)
 	}
 	return targets, nil
+}
+
+// validHostname reports whether name is made only of letters, digits, hyphens, and dots, in
+// labels of 1 to 63 characters that do not start or end with a hyphen. Internationalized
+// names must be given in their "xn--" form.
+func validHostname(name string) bool {
+	if len(name) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(name, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, character := range label {
+			isLetter := character >= 'a' && character <= 'z'
+			isDigit := character >= '0' && character <= '9'
+			if !isLetter && !isDigit && character != '-' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func systemResolver() string {
