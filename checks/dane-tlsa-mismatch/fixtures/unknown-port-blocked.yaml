@@ -1,0 +1,18 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com }
+  - { var: mx, type: Hostname, key: mx.example.com }
+  - var: dane
+    type: Policy
+    key: dane|mx.example.com
+    facts: { policy_type: dane, lookup_status: ok, records: [{ usage: 3, selector: 1, matching_type: 1, data: 8cb0fc6c527506a053f4f14c8464bebbd6dede2738d11468dd953d7d6a3021f1 }], usable_record_count: 1, dnssec_authenticated: true }
+  - var: ep
+    type: Endpoint
+    key: 192.0.2.25|25|tcp|mx.example.com
+    facts: { smtp_status: 'error: dial tcp 192.0.2.25:25: i/o timeout' }
+  - { var: ip, type: IP, key: 192.0.2.25 }
+edges:
+  - [h, MX, mx]
+  - [mx, HAS_DANE_POLICY, dane]
+  - [mx, HAS_MAIL_ENDPOINT, ep]
+  - [ep, AT_IP, ip]
+expect: [unknown]
