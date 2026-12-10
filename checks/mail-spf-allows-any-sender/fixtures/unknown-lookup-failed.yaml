@@ -1,0 +1,6 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com, facts: { spf_status: 'error: i/o timeout' } }
+  - { var: mx, type: Hostname, key: mail.example.com }
+edges:
+  - [h, MX, mx]
+expect: [unknown]

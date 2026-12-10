@@ -1,0 +1,18 @@
+id: mail-spf-missing
+version: 1
+title: Mail domain publishes no SPF record
+match:
+  - { var: h, type: Hostname }
+  - { var: mx, from: h, edge: MX, type: Hostname }
+requires:
+  - h.spf_records
+when: size(h.spf_records) == 0
+severity: medium
+finding_key: [h]
+explain: >-
+  {{.h.key}} receives mail but publishes no SPF record, so receiving servers cannot tell
+  which servers may send mail as {{.h.key}}.
+fix:
+  - >-
+    Publish a TXT record at {{.h.key}} that lists the servers that send its mail and ends in
+    -all, such as "v=spf1 mx -all". If {{.h.key}} sends no mail, publish "v=spf1 -all".

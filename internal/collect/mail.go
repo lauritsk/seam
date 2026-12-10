@@ -21,7 +21,10 @@ const (
 )
 
 // Mail records how the hostname receives mail and how it protects it: its mail servers
-// (MX records), its DMARC policy, and its MTA-STS policy.
+// (MX records), its SPF records, its DMARC policy, and its MTA-STS policy.
+//
+// SPF lists the servers allowed to send mail as the hostname. Unlike DMARC, it has no
+// fallback to a parent domain, so Mail reads only the hostname's own records.
 //
 // DMARC tells receiving servers what to do with mail that falsely claims to come from the
 // hostname. If the hostname has no DMARC record, Mail uses its parent domain's record, as
@@ -34,6 +37,10 @@ const (
 func Mail(g *graph.Graph, client *DNSClient, hostname string, timeout time.Duration) {
 	host := g.AddNode("Hostname", hostname)
 	mxKnown := collectMX(g, client, host)
+	spf, evidence, known := txtRecords(g, client, host, hostname, "v=spf1", "spf_status")
+	if known {
+		host.AddFact(dnsFact("spf_records", spf, graph.FactDeclared, evidence))
+	}
 	collectDMARC(g, client, host)
 	announcements, _, known := txtRecords(g, client, host, "_mta-sts."+hostname, "v=STSv1",
 		"mta_sts_status")

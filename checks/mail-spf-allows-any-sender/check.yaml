@@ -1,0 +1,20 @@
+id: mail-spf-allows-any-sender
+version: 1
+title: SPF record lets any server send mail for the domain
+match:
+  - { var: h, type: Hostname }
+  - { var: mx, from: h, edge: MX, type: Hostname }
+requires:
+  - h.spf_records
+when: >-
+  h.spf_records.exists(r, r.matches(r'(?i)(^|\s)[+?]?all(\s|$)'))
+severity: medium
+finding_key: [h]
+explain: >-
+  The SPF record of {{.h.key}} ends in +all or ?all. With +all every server on the internet
+  passes SPF, and with ?all receivers get no verdict for servers the record does not list,
+  so SPF does not stop anyone from sending mail as {{.h.key}}.
+fix:
+  - >-
+    End the SPF record of {{.h.key}} with -all, or with ~all while you check that it lists
+    every server that sends your mail.

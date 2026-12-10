@@ -99,14 +99,18 @@ TLS handshake to the same IP address at once.
 | `dns-cname-target-missing` | A hostname is a CNAME alias of a name that does not exist. |
 | `http-no-https-redirect` | The site answers over plain HTTP instead of redirecting to HTTPS. |
 | `https-hsts-missing` | The HTTPS site does not tell browsers to always use HTTPS (HSTS). |
+| `mail-spf-missing` | A domain receives mail but publishes no SPF record. |
+| `mail-spf-multiple` | A domain publishes more than one SPF record, so SPF always fails. |
+| `mail-spf-allows-any-sender` | The SPF record ends in `+all` or `?all`, so it stops no sender. |
 | `mail-dmarc-missing` | A domain receives mail but publishes no DMARC policy. |
 | `mta-sts-policy-unavailable` | MTA-STS is announced, but its policy file cannot be fetched. |
 | `mta-sts-mx-not-listed` | An enforced MTA-STS policy leaves out one of the mail servers. |
 
 CAA records name the certificate authorities (CAs) allowed to issue certificates for a
-domain. DMARC tells receiving mail servers what to do with mail that falsely claims to come
-from a domain. MTA-STS tells sending mail servers to deliver a domain's mail only over TLS,
-and only to the mail servers its policy lists.
+domain. SPF lists the servers allowed to send mail for a domain. DMARC tells receiving mail
+servers what to do with mail that falsely claims to come from a domain. MTA-STS tells
+sending mail servers to deliver a domain's mail only over TLS, and only to the mail servers
+its policy lists.
 
 By default, seam lists only failures and unknown results. An unknown result explains what
 was missing, for example a TLS handshake that failed.

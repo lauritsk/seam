@@ -1,0 +1,17 @@
+id: mail-spf-multiple
+version: 1
+title: Mail domain publishes more than one SPF record
+match:
+  - { var: h, type: Hostname }
+  - { var: mx, from: h, edge: MX, type: Hostname }
+requires:
+  - h.spf_records
+when: size(h.spf_records) > 1
+severity: medium
+finding_key: [h]
+explain: >-
+  {{.h.key}} publishes {{len .h.spf_records}} SPF records. Receiving servers treat more than
+  one record as an error (RFC 7208, section 4.5), so SPF fails for every message from
+  {{.h.key}}.
+fix:
+  - Merge the SPF records of {{.h.key}} into one TXT record that starts with "v=spf1".
