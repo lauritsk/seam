@@ -21,9 +21,6 @@ updates:
       interval: daily
     cooldown:
       default-days: 1
-    ignore:
-      - dependency-name: github.com/spf13/pflag
-        versions: [">= 1.1.0"]
 
   - package-ecosystem: docker
     directory: /
