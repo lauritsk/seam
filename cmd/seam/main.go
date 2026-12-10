@@ -38,11 +38,13 @@
 //		Exit with status 1 only when a failed check has at least this severity: info,
 //		low, medium, high, or critical. The default, info, counts every failure.
 //	-o, --output format[=file]
-//		Write the results in this format: text (the default), json, or html. Without
-//		=file the output goes to standard output. Repeat the flag to write several
-//		formats, at most one of them to standard output. The json format holds the
-//		findings, the full graph, and the raw evidence. The html format is a
-//		self-contained page.
+//		Write the results in this format: text (the default), json, sarif, or html.
+//		Without =file the output goes to standard output. Repeat the flag to write
+//		several formats, at most one of them to standard output. The json format holds
+//		the findings, the full graph, and the raw evidence. The sarif format holds the
+//		failed checks in SARIF 2.1.0, a standard JSON format for the results of analysis
+//		tools that GitHub code scanning reads. It leaves out unknown results, which code
+//		scanning would show as alerts. The html format is a self-contained page.
 //	--resolver host[:port]
 //		Query this DNS resolver. The port defaults to 53. The default resolver is the
 //		first one in /etc/resolv.conf, or 1.1.1.1:53 if there is none.
@@ -218,7 +220,7 @@ func parseFlags(arguments []string) (options, []string, error) {
 		"exit with status 1 only for failures of at least this `severity`: "+
 			strings.Join(check.Severities, ", "))
 	flags.StringArrayVarP(&chosen.outputs, "output", "o", []string{"text"},
-		"write `format[=file]`, one of text, json, or html; repeatable")
+		"write `format[=file]`, one of text, json, sarif, or html; repeatable")
 	flags.StringVar(&chosen.resolver, "resolver", "",
 		"query the DNS resolver at `host[:port]` (default from /etc/resolv.conf)")
 	flags.DurationVar(&chosen.timeout, "timeout", 5*time.Second,
@@ -260,8 +262,9 @@ func writeOutputs(outputs []string, scan report.Scan, text string) error {
 			_, err := io.WriteString(w, text)
 			return err
 		},
-		"json": report.WriteJSON,
-		"html": report.WriteHTML,
+		"json":  report.WriteJSON,
+		"sarif": report.WriteSARIF,
+		"html":  report.WriteHTML,
 	}
 	for _, output := range outputs {
 		format, path, _ := strings.Cut(output, "=")
@@ -277,8 +280,9 @@ func checkOutputs(outputs []string) error {
 	toStdout := 0
 	for _, output := range outputs {
 		format, path, _ := strings.Cut(output, "=")
-		if !slices.Contains([]string{"text", "json", "html"}, format) {
-			return fmt.Errorf("--output %q: the format must be text, json, or html", output)
+		if !slices.Contains([]string{"text", "json", "sarif", "html"}, format) {
+			return fmt.Errorf("--output %q: the format must be text, json, sarif, or html",
+				output)
 		}
 		if path == "" {
 			toStdout++
