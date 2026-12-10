@@ -1,0 +1,106 @@
+name: seam scan
+description: >-
+  Find security problems between a domain's DNS records, certificates, and TLS servers.
+author: lauritsk
+branding:
+  icon: shield
+  color: blue
+
+# The action downloads a seam release, checks its attestation, and runs seam scan. The text
+# report appears in the step's log. Every input reaches seam as separate arguments, never as
+# shell code. Inputs that take several values accept them separated by spaces or new lines.
+inputs:
+  targets:
+    description: >-
+      The hostnames to scan, such as "example.com www.example.com".
+    required: true
+  version:
+    description: >-
+      The seam release to run, such as "v0.2.0", or "latest" for the newest release. When
+      you use the action by a release tag, such as lauritsk/seam@v0.2.0, the default is
+      that release. When you use it by a commit SHA or a branch, this input is required,
+      so that the seam you run never changes without you choosing it.
+    default: ""
+  fail-on:
+    description: >-
+      The lowest severity of failed check that fails the step: "info", "low", "medium",
+      "high", or "critical". The default is "info", so every failed check counts.
+    default: ""
+  checks-directory:
+    description: >-
+      A directory of your own checks to run along with the built-in ones. Each check is a
+      file named <id>/check.yaml in it. See "Writing checks" in the README.
+    default: ""
+  baseline-file:
+    description: >-
+      The JSON report of an earlier scan. With a baseline, only failed checks that are new
+      since that scan fail the step. If the file does not exist yet, as on the first run,
+      every failed check counts as new. To keep a baseline between runs, write it with
+      output-files, such as "json=seam-baseline.json", and save it in the Actions cache.
+    default: ""
+  output-files:
+    description: >-
+      Extra reports to write, each as format=file, such as "json=seam.json" or
+      "html=report.html". The formats are json, html, text, and sarif.
+    default: ""
+  sarif-file:
+    description: >-
+      Where to write the SARIF report, which github/codeql-action/upload-sarif uploads to
+      code scanning. The default is seam.sarif in the runner's temporary folder.
+    default: ""
+  args:
+    description: >-
+      Other flags for seam scan, such as "--ct" or "--timeout 10s". Run "seam scan --help"
+      to list them.
+    default: ""
+  report-only:
+    description: >-
+      Set to "true" to report failed checks without failing the step. Read the exit-code
+      output to act on them in a later step. The step still fails when seam cannot run.
+    default: "false"
+  binary:
+    description: >-
+      The path of a seam binary to run instead of downloading a release. It is meant for
+      testing a build of seam, as this repository's CI does.
+    default: ""
+
+outputs:
+  sarif-file:
+    description: >-
+      The path of the SARIF report. It is empty when seam could not run.
+    value: ${{ steps.scan.outputs.sarif-file }}
+  exit-code:
+    description: >-
+      The exit status of seam scan: 0 when no check failed, 1 when at least one check
+      failed, and 2 when seam could not run.
+    value: ${{ steps.scan.outputs.exit-code }}
+  version:
+    description: >-
+      The seam release that ran, such as "v0.2.0". It is empty when the binary input is
+      set.
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      if: inputs.binary == ''
+      shell: bash
+      env:
+        SEAM_VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/action/install.sh"
+    - id: scan
+      shell: bash
+      env:
+        SEAM_BINARY: ${{ steps.install.outputs.binary || inputs.binary }}
+        TARGETS: ${{ inputs.targets }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        CHECKS_DIRECTORY: ${{ inputs.checks-directory }}
+        BASELINE_FILE: ${{ inputs.baseline-file }}
+        OUTPUT_FILES: ${{ inputs.output-files }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+        ARGS: ${{ inputs.args }}
+        REPORT_ONLY: ${{ inputs.report-only }}
+      run: bash "$GITHUB_ACTION_PATH/action/scan.sh"

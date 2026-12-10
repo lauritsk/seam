@@ -12,4 +12,6 @@
 !/checks/
 !/LICENSE
 !/SECURITY.md
+!/action.yml
+!/action/
 !/.github/
