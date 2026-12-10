@@ -1,0 +1,23 @@
+id: dns-cname-takeover
+version: 1
+title: Hostname points to a site at a hosting service that anyone can claim
+match:
+  - { var: h, type: Hostname }
+  - { var: site, from: h, edge: HAS_WEBSITE, type: Website }
+  - { var: target, from: site, edge: SERVED_BY, type: Hostname }
+requires:
+  - site.service_unclaimed
+  - target.hosting_service
+when: site.service_unclaimed == true
+severity: high
+finding_key: [h, target]
+explain: >-
+  {{.h.key}} has a CNAME record that points to {{.target.key}} at
+  {{.target.hosting_service}}, but {{.target.hosting_service}} answers that nobody has
+  claimed that name. Anyone can sign up there, claim the name, and serve their own content
+  on {{.h.key}}, such as a fake login page. This is called a subdomain takeover.
+fix:
+  - Remove the CNAME record for {{.h.key}} if you no longer use the site.
+  - >-
+    Otherwise, claim {{.target.key}} again in your {{.target.hosting_service}} account
+    before anyone else does.

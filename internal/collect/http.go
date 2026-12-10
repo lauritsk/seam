@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -23,6 +24,13 @@ const httpSource = "http"
 // Strict-Transport-Security (HSTS) header, which tells browsers to use HTTPS for every
 // later visit. It connects to the addresses already in the graph, so it sees the same
 // servers as [TLS]. Call [DNS] for the hostname first.
+//
+// Usually only the headers are read. When the hostname's CNAME chain leads to one of the
+// hosting services seam knows, such as AWS S3, HTTP also reads the start of each page. It
+// links the Website to the name at the service with a SERVED_BY edge, records the
+// service's name on that name as hosting_service, and records on the Website whether the
+// service answered with the page it shows for a name that nobody has claimed, as
+// service_unclaimed. If neither request returns a page, service_unclaimed is left out.
 func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
 	host := g.AddNode("Hostname", hostname)
 	addresses := resolvedAddresses(g, host)
@@ -42,7 +50,19 @@ func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
 		},
 	}
 
-	response, evidence, err := get(g, client, "http://"+hostname+"/")
+	target, service, hosted := hostingTarget(g, host)
+	var bodyLimit int64
+	var pages []servicePage
+	if hosted {
+		g.AddEdge(site, "SERVED_BY", target)
+		target.AddFact(graph.Fact{
+			Name: "hosting_service", Value: service.name, Kind: graph.FactDerived,
+			Source: httpSource,
+		})
+		bodyLimit = maxServiceBodyBytes
+	}
+
+	response, body, evidence, err := get(g, client, "http://"+hostname+"/", bodyLimit)
 	if err != nil {
 		site.AddFact(httpFact("http_status", "error: "+err.Error(), graph.FactObserved, ""))
 		if errors.Is(err, syscall.ECONNREFUSED) {
@@ -54,16 +74,21 @@ func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
 		upgraded := response.StatusCode >= 300 && response.StatusCode < 400 &&
 			strings.HasPrefix(strings.ToLower(response.Header.Get("Location")), "https://")
 		site.AddFact(httpFact("plain_http_content", !upgraded, graph.FactDerived, evidence))
+		pages = append(pages, servicePage{response.StatusCode, body, evidence})
 	}
 
-	response, evidence, err = get(g, client, "https://"+hostname+"/")
+	response, body, evidence, err = get(g, client, "https://"+hostname+"/", bodyLimit)
 	if err != nil {
 		site.AddFact(httpFact("https_status", "error: "+err.Error(), graph.FactObserved, ""))
-		return
+	} else {
+		site.AddFact(httpFact("https_status", response.Status, graph.FactObserved, evidence))
+		hsts := response.Header.Get("Strict-Transport-Security")
+		site.AddFact(httpFact("hsts", hsts, graph.FactDeclared, evidence))
+		pages = append(pages, servicePage{response.StatusCode, body, evidence})
 	}
-	site.AddFact(httpFact("https_status", response.Status, graph.FactObserved, evidence))
-	hsts := response.Header.Get("Strict-Transport-Security")
-	site.AddFact(httpFact("hsts", hsts, graph.FactDeclared, evidence))
+	if hosted {
+		recordUnclaimed(site, service, pages)
+	}
 }
 
 // dialFirst returns a dial function for [http.Transport] that ignores the hostname being
@@ -91,23 +116,29 @@ func dialFirst(addresses []*graph.Node, timeout time.Duration) func(
 	}
 }
 
-// get requests rawURL and stores the status line and headers as evidence. The body is not
-// read, because only the headers matter.
-func get(g *graph.Graph, client *http.Client, rawURL string) (*http.Response, string, error) {
+// get requests rawURL and returns the response, the first bodyLimit bytes of its body, and
+// the evidence hash. The evidence holds the status line, the headers, and the body bytes
+// that were read. With a bodyLimit of zero, the body is not read at all.
+func get(g *graph.Graph, client *http.Client, rawURL string, bodyLimit int64) (
+	*http.Response, []byte, string, error) {
 	response, err := client.Get(rawURL)
 	var requestError *url.Error
 	if errors.As(err, &requestError) {
-		return nil, "", requestError.Err // The Website node already names the URL.
+		return nil, nil, "", requestError.Err // The Website node already names the URL.
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, bodyLimit))
 	_ = response.Body.Close()
+	if err != nil {
+		return nil, nil, "", err
+	}
 	head, err := httputil.DumpResponse(response, false)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
-	return response, g.PutBlob(head), nil
+	return response, body, g.PutBlob(append(head, body...)), nil
 }
 
 func httpFact(name string, value any, kind graph.FactKind, evidence string) graph.Fact {

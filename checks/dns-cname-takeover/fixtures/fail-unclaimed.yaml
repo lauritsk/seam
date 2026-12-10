@@ -1,0 +1,9 @@
+nodes:
+  - { var: h, type: Hostname, key: assets.example.com }
+  - { var: site, type: Website, key: assets.example.com, facts: { http_status: 404 Not Found, service_unclaimed: true } }
+  - { var: target, type: Hostname, key: example-assets.s3.amazonaws.com, facts: { hosting_service: AWS S3 } }
+edges:
+  - [h, ALIAS_OF, target]
+  - [h, HAS_WEBSITE, site]
+  - [site, SERVED_BY, target]
+expect: [fail]
