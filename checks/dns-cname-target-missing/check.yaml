@@ -1,0 +1,18 @@
+id: dns-cname-target-missing
+version: 1
+title: Hostname is an alias of a name that does not exist
+match:
+  - { var: h, type: Hostname }
+  - { var: target, from: h, edge: ALIAS_OF, type: Hostname }
+requires:
+  - target.name_exists
+when: '!target.name_exists'
+severity: high
+finding_key: [h, target]
+explain: >-
+  {{.h.key}} has a CNAME record that points to {{.target.key}}, but {{.target.key}} does
+  not exist. If that name belongs to a hosting service, whoever claims it there next can
+  serve their own content on {{.h.key}}.
+fix:
+  - Remove the CNAME record for {{.h.key}} if the name is no longer used.
+  - Otherwise, claim {{.target.key}} again at the service it belongs to.

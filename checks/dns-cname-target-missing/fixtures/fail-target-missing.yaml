@@ -1,0 +1,6 @@
+nodes:
+  - { var: h, type: Hostname, key: www.example.com }
+  - { var: target, type: Hostname, key: example.hosting.test, facts: { name_exists: false } }
+edges:
+  - [h, ALIAS_OF, target]
+expect: [fail]

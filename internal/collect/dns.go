@@ -55,21 +55,35 @@ func collectAddresses(g *graph.Graph, client *DNSClient, hostname string) {
 		}
 		rcode := dns.RcodeToString[response.Rcode]
 		host.AddFact(dnsFact(factName, rcode, graph.FactObserved, evidence))
-		recordAnswers(g, response.Answer)
+		recordAnswers(g, response, evidence)
 	}
 }
 
-func recordAnswers(g *graph.Graph, answers []dns.RR) {
-	for _, answer := range answers {
+func recordAnswers(g *graph.Graph, response *dns.Msg, evidence string) {
+	owners := map[string]bool{}
+	targets := map[string]*graph.Node{}
+	for _, answer := range response.Answer {
 		owner := g.AddNode("Hostname", NormalizeName(answer.Header().Name))
+		owners[owner.Key] = true
 		switch record := answer.(type) {
 		case *dns.CNAME:
-			g.AddEdge(owner, "ALIAS_OF", g.AddNode("Hostname", NormalizeName(record.Target)))
+			target := g.AddNode("Hostname", NormalizeName(record.Target))
+			g.AddEdge(owner, "ALIAS_OF", target)
+			targets[target.Key] = target
 		case *dns.A:
 			g.AddEdge(owner, "RESOLVES_TO", g.AddNode("IP", record.A.String()))
 		case *dns.AAAA:
 			g.AddEdge(owner, "RESOLVES_TO", g.AddNode("IP", record.AAAA.String()))
 		}
+	}
+	if response.Rcode != dns.RcodeSuccess && response.Rcode != dns.RcodeNameError {
+		return
+	}
+	// The response code describes the last name in the CNAME chain. Every other name in
+	// the chain owns a record in the answer, so it exists.
+	for key, target := range targets {
+		exists := owners[key] || response.Rcode == dns.RcodeSuccess
+		target.AddFact(dnsFact("name_exists", exists, graph.FactObserved, evidence))
 	}
 }
 
