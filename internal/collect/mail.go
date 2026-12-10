@@ -12,6 +12,7 @@ import (
 	"github.com/miekg/dns"
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/lauritsk/seam/internal/assert"
 	"github.com/lauritsk/seam/internal/graph"
 )
 
@@ -98,6 +99,7 @@ func collectDMARC(g *graph.Graph, client *DNSClient, host *graph.Node) {
 // record without an sp tag applies its p tag to subdomains too, so a missing sp falls back
 // to p. A record without a p tag gives "".
 func dmarcPolicy(record, tag string) string {
+	assert.True(tag == "p" || tag == "sp", "a DMARC policy tag is p or sp")
 	tags := map[string]string{}
 	for _, field := range strings.Split(record, ";") {
 		key, value, _ := strings.Cut(field, "=")
