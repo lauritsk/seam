@@ -1,0 +1,13 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com }
+  - { var: mx, type: Hostname, key: mx.example.com }
+  - var: ep
+    type: Endpoint
+    key: 192.0.2.25|25|tcp|mx.example.com
+    facts: { smtp_status: ok, starttls: true, tls_status: ok, san_match: exact, chain_valid: true }
+  - { var: ip, type: IP, key: 192.0.2.25 }
+edges:
+  - [h, MX, mx]
+  - [mx, HAS_MAIL_ENDPOINT, ep]
+  - [ep, AT_IP, ip]
+expect: []

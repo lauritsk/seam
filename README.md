@@ -246,12 +246,34 @@ to let the step pass when checks fail, and read the `exit-code` output in a late
 | `mta-sts-policy-unavailable` | MTA-STS is announced, but its policy file cannot be fetched. |
 | `mta-sts-mx-not-listed` | An enforced MTA-STS policy leaves out one of the mail servers. |
 | `mta-sts-mx-tls-broken` | An enforced MTA-STS policy lists a mail server without STARTTLS or without a valid certificate for its name. |
+| `dane-tlsa-mismatch` | A mail server publishes TLSA records for DANE, but none of them matches the certificate it presents, or it does not offer STARTTLS. |
 
 CAA records name the certificate authorities (CAs) allowed to issue certificates for a
 domain. SPF lists the servers allowed to send mail for a domain. DMARC tells receiving mail
 servers what to do with mail that falsely claims to come from a domain. MTA-STS tells
 sending mail servers to deliver a domain's mail only over TLS, and only to the mail servers
 its policy lists.
+
+A TLSA record is a DNS record that names the certificate, or the public key, that a
+server presents. DANE uses TLSA records to protect a domain's mail. The domain publishes a
+TLSA record for each mail server at `_25._tcp.<server>`, and signs its DNS zone with
+DNSSEC so that nobody can forge the records. Sending servers that support DANE then
+deliver mail only over TLS, and only to a server whose certificate matches. If the
+records go stale, for example after a certificate renewal that changed the key, those
+senders stop delivering mail.
+
+Each TLSA record has a usage that says what it must match. Mail senders use only two of
+the four usages (RFC 7672), and so does seam. A usage 3 record, called DANE-EE, must
+match the server's own certificate. A usage 2 record, called DANE-TA, may match any
+certificate in the chain the server sends, usually the certificate of a CA. seam does not
+check TLSA records for websites at `_443._tcp`, because browsers do not use DANE.
+
+seam does not check DNSSEC signatures itself. It relies on your DNS resolver, which marks
+an answer as authenticated when its signatures are valid. Many resolvers, including those
+in Docker and in most home routers, do not check signatures and never mark an answer that
+way, so seam cannot tell an unsigned zone from such a resolver. `dane-tlsa-mismatch`
+therefore reports a mismatch whether or not the records are signed, and says so when the
+resolver did not mark them as authenticated.
 
 A subdomain takeover happens when a hostname still points to a hosting service after its
 site there was deleted, so anyone can claim the name at the service and serve their own

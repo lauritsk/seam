@@ -91,7 +91,7 @@ func scanMailServer(t *testing.T, name string, port string) (*graph.Graph, *grap
 	server := g.AddNode("Hostname", name)
 	g.AddEdge(host, "MX", server)
 	g.AddEdge(server, "RESOLVES_TO", g.AddNode("IP", "127.0.0.1"))
-	collectMailServers(g, host, port, 5*time.Second)
+	collectMailServers(g, host, port, 5*time.Second, nil)
 	endpoints := g.EdgesOut(server.ID, "HAS_MAIL_ENDPOINT")
 	if len(endpoints) != 1 {
 		t.Fatalf("got %d endpoints, want 1", len(endpoints))
@@ -122,6 +122,9 @@ func TestMailServerWithSTARTTLS(t *testing.T) {
 	}
 	if len(g.EdgesOut(endpoint.ID, "PRESENTS")) != 1 {
 		t.Error("the endpoint does not record the certificate it presents")
+	}
+	if _, found := endpoint.Value("dane_match"); found {
+		t.Error("a server without TLSA records must have no dane_match fact")
 	}
 }
 

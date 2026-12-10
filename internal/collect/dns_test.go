@@ -32,6 +32,9 @@ type answer struct {
 	// truncateUDP marks the answer as truncated over UDP and leaves the records out, so the
 	// client has to ask again over TCP to get them.
 	truncateUDP bool
+	// authenticated sets the Authenticated Data (AD) flag, as a validating resolver does
+	// when the records passed DNSSEC validation.
+	authenticated bool
 }
 
 // startResolver serves z on a loopback UDP and TCP port and returns its address.
@@ -51,6 +54,7 @@ func startResolver(t *testing.T, z zone) string {
 		entry := z[question.Name+" "+dns.TypeToString[question.Qtype]]
 		response := new(dns.Msg)
 		response.SetRcode(request, entry.rcode)
+		response.AuthenticatedData = entry.authenticated
 		_, overUDP := w.RemoteAddr().(*net.UDPAddr)
 		if entry.truncateUDP && overUDP {
 			response.Truncated = true
