@@ -39,6 +39,18 @@ seam scan [-all] [-resolver host:port] [-timeout 5s] [-json file] [-html file] h
 A scan sends ordinary DNS queries and completes one TLS handshake per address, the same
 traffic a browser visiting the site would cause.
 
+## Checks
+
+| Check | Fails when |
+| --- | --- |
+| `caa-live-cert-ca-not-permitted` | The live certificate's CA is not allowed by CAA records. |
+| `tls-cert-hostname-mismatch` | The live certificate does not cover the hostname. |
+| `tls-cert-expires-soon` | The live certificate has expired or expires within 14 days. |
+| `dns-cname-target-missing` | A hostname is a CNAME alias of a name that does not exist. |
+
+By default, seam lists only failures and unknown results. An unknown result explains what
+was missing, for example a TLS handshake that failed.
+
 ## Development
 
 ```sh

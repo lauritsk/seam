@@ -77,7 +77,9 @@ type Definition struct {
 	// Match is the pattern of connected nodes to look for. See [Step].
 	Match []Step `yaml:"match"`
 	// Requires lists the facts the condition needs, each written as "var.fact". If any of
-	// them is missing, the condition is not evaluated and the result is unknown.
+	// them is missing, the condition is not evaluated and the result is unknown. The
+	// explanation then names any error a collector recorded on that node, such as a failed
+	// TLS handshake.
 	Requires []string `yaml:"requires"`
 	// When is a condition in CEL, the Common Expression Language (https://cel.dev). It
 	// returns true when the match is a problem. Each variable is a map of the bound

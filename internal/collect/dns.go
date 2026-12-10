@@ -3,7 +3,8 @@
 //
 // [DNS] reads the hostname's addresses, any CNAME chain that leads to them, and the CAA
 // records that say which certificate authorities (CAs) may issue certificates for it. [TLS]
-// connects to each address and records the certificate chain the server presents.
+// connects to each address, records the certificate chain the server presents, and names
+// the CA that issued it using data from the Common CA Database (CCADB).
 //
 // When a lookup or connection fails, the failure is recorded as a fact instead of being
 // dropped. "We tried and it failed" is different from "we never tried", and checks depend
@@ -37,8 +38,8 @@ type DNSClient struct {
 }
 
 // DNS records the hostname's IPv4 and IPv6 addresses, any CNAME chain that leads to them,
-// and the CAA records of the hostname and each of its parent domains. The hostname must
-// already be normalized with [NormalizeName].
+// whether each name in that chain exists, and the CAA records of the hostname and each of
+// its parent domains. The hostname must already be normalized with [NormalizeName].
 func DNS(g *graph.Graph, client *DNSClient, hostname string) {
 	collectAddresses(g, client, hostname)
 	collectCAA(g, client, hostname)

@@ -24,6 +24,10 @@ const (
 // the hostname as the server name (SNI), so each server returns the certificate a browser
 // visiting that name would see.
 //
+// Each certificate's issuer is looked up in an embedded copy of the Common CA Database
+// (CCADB), which lists the domains every trusted CA accepts in CAA records. An issuer that
+// is not listed gets no such list, so checks that need it report an unknown result.
+//
 // TLS reads the addresses from the graph, so call [DNS] for the hostname first.
 func TLS(g *graph.Graph, hostname string, timeout time.Duration) {
 	host := g.AddNode("Hostname", hostname)
@@ -172,7 +176,7 @@ func certificateNode(g *graph.Graph, certificate *x509.Certificate) *graph.Node 
 }
 
 func caNode(g *graph.Graph, leaf *x509.Certificate) *graph.Node {
-	name, identifiers, known := caOwner(leaf.AuthorityKeyId)
+	name, identifiers, known := lookupCA(leaf.AuthorityKeyId)
 	if !known {
 		name = leaf.Issuer.CommonName
 		if len(leaf.Issuer.Organization) > 0 {

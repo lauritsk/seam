@@ -21,9 +21,9 @@ var caTable = func() (table struct {
 	return table
 }()
 
-// caOwner returns the CCADB name of the CA whose key is authorityKeyID, and the domains
+// lookupCA returns the CCADB name of the CA whose key is authorityKeyID, and the domains
 // that CA accepts in CAA records.
-func caOwner(authorityKeyID []byte) (string, []any, bool) {
+func lookupCA(authorityKeyID []byte) (string, []any, bool) {
 	owner, known := caTable.Issuers[base64.StdEncoding.EncodeToString(authorityKeyID)]
 	if !known {
 		return "", nil, false
