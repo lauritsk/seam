@@ -141,16 +141,7 @@ func TestMailServerWithoutSTARTTLS(t *testing.T) {
 }
 
 func TestMailServerRefusesConnection(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, port, err := net.SplitHostPort(listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = listener.Close() // Nothing listens on the port now, so connecting is refused.
-	g, endpoint := scanMailServer(t, "refused.example.com", port)
+	g, endpoint := scanMailServer(t, "refused.example.com", closedPort(t))
 
 	status, _ := factValue(t, g, endpoint.ID, "smtp_status").(string)
 	if !strings.HasPrefix(status, "error: ") || !strings.Contains(status, "refused") {
