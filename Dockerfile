@@ -1,0 +1,54 @@
+# check=error=true
+
+ARG GO_IMAGE=dhi.io/golang:1.27.5-debian13-dev@sha256:add235f8af7655d3fe477a814b428828dbf21ed0e201953fa3785603e97ab221
+ARG STATIC_IMAGE=dhi.io/static:20250419-debian13@sha256:a8b4393a4c9022a9cd165ccb713bb5bb9cd6c847e5e93015c9b37c82cd6ef83c
+
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS base
+WORKDIR /src
+
+FROM base AS lint
+RUN --mount=type=bind,target=. \
+    --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build <<EOF
+set -eu
+go mod verify
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+    echo "gofmt needed:" >&2
+    echo "$unformatted" >&2
+    exit 1
+fi
+go vet ./...
+EOF
+
+FROM base AS test
+RUN --mount=type=bind,target=. \
+    --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go test -race ./...
+
+FROM base AS vulncheck
+RUN --mount=type=bind,target=. \
+    --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...
+
+FROM base AS build
+ARG TARGETOS
+ARG TARGETARCH
+RUN --mount=type=bind,target=. \
+    --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o /out/seam ./cmd/seam
+
+FROM base AS dev
+COPY --link . .
+CMD ["sh", "-c", "go test ./...; exec sleep infinity"]
+
+FROM scratch AS binaries
+COPY --link --from=build /out/seam /
+
+FROM ${STATIC_IMAGE} AS image
+COPY --link --from=build /out/seam /seam
+ENTRYPOINT ["/seam"]

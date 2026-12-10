@@ -1,0 +1,32 @@
+name: seam
+
+services:
+  dev:
+    build:
+      target: dev
+    init: true
+    volumes:
+      - go-build-cache:/root/.cache/go-build
+      - go-mod-cache:/go/pkg/mod
+    develop:
+      watch:
+        - action: sync+restart
+          path: .
+          target: /src
+          initial_sync: true
+          ignore:
+            - go.mod
+            - go.sum
+        - action: rebuild
+          path: go.mod
+        - action: rebuild
+          path: go.sum
+
+  seam:
+    build:
+      target: image
+    profiles: [cli]
+
+volumes:
+  go-build-cache:
+  go-mod-cache:

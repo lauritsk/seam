@@ -1,0 +1,62 @@
+# seam
+
+seam finds security problems that sit between a domain's DNS records, certificates, and TLS
+servers. For example, it reports a certificate issued by a certificate authority that the
+domain's own CAA records do not allow.
+
+It maps the domain into a graph of hostnames, addresses, certificates, and policies, then
+runs checks that compare what the domain declares with what its servers actually do. Every
+result is a pass, a fail, or unknown. When seam is missing information it says so, instead
+of reporting a pass.
+
+## Requirements
+
+Docker with Compose and Buildx. The images are built on Docker Hardened Images, so log in
+to their registry once:
+
+```sh
+docker login dhi.io
+```
+
+## Usage
+
+```sh
+docker compose run --rm seam scan example.com
+```
+
+```
+seam scan [-resolver host:port] [-timeout 5s] [-json file] [-html file] hostname...
+```
+
+| Flag | Description |
+| --- | --- |
+| `-resolver` | DNS resolver to query. Defaults to the first resolver in `/etc/resolv.conf`. |
+| `-timeout` | Time limit for each DNS query and TLS handshake. Defaults to 5s, at most 1m. |
+| `-json` | Write the findings, the full graph, and the raw evidence as JSON. |
+| `-html` | Write a self-contained HTML report. |
+
+A scan sends ordinary DNS queries and completes one TLS handshake per address, the same
+traffic a browser visiting the site would cause.
+
+## Development
+
+```sh
+docker compose up --watch             # rerun the tests every time a file is saved
+docker buildx bake validate           # linters, race-enabled tests, vulnerability scan
+docker buildx bake --check            # Dockerfile build checks
+docker buildx bake binaries           # build seam for this machine into ./bin
+```
+
+Checks are YAML files in `checks/<id>/check.yaml`. Each one comes with test graphs in
+`checks/<id>/fixtures/` that show it passing, failing, and being unable to decide. The file
+format is documented on the `Definition` type in `internal/check`.
+
+## Publishing
+
+```sh
+IMAGE=<registry>/seam VERSION=<version> docker buildx bake release --push
+docker buildx bake release-binaries   # binaries for every supported platform in ./dist
+```
+
+The release image is built for linux/amd64 and linux/arm64 and carries a software bill of
+materials and build provenance.
