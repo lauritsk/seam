@@ -1,8 +1,9 @@
-// Package report writes the results of a scan as JSON or as an HTML page.
+// Package report writes the results of a scan as JSON, as SARIF, or as an HTML page.
 //
 // The JSON output holds everything: the findings, the full graph, and the raw evidence.
-// The HTML page is for people to read. It loads nothing from the network, so it can be
-// archived or shared as a single file.
+// The SARIF output holds only the failures. SARIF is a standard JSON format for the results
+// of analysis tools, and GitHub code scanning reads it. The HTML page is for people to read. It loads nothing from the network, so it
+// can be archived or shared as a single file.
 package report
 
 import (

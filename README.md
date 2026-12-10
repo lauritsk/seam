@@ -80,7 +80,7 @@ subfinder -silent -d example.com | seam scan -
 | `--checks directory` | Also run your own checks. See [Writing checks](#writing-checks). |
 | `--ct` | Also scan subdomains found in Certificate Transparency logs. See below. |
 | `--fail-on severity` | Exit with status 1 only for failures of at least this severity. Defaults to `info`, which counts every failure. |
-| `-o`, `--output format[=file]` | Write `text` (the default), `json`, or `html`. Repeat it for several outputs. |
+| `-o`, `--output format[=file]` | Write `text` (the default), `json`, `sarif`, or `html`. Repeat it for several outputs. |
 | `--resolver host[:port]` | DNS resolver to query, on port 53 unless you give one. Defaults to the first resolver in `/etc/resolv.conf`. |
 | `--timeout duration` | Time limit for each DNS query, TLS handshake, and web request. Defaults to 5s, at most 1m. |
 
@@ -92,6 +92,16 @@ and also saves an HTML report:
 ```sh
 seam scan -o text -o html=report.html example.com
 ```
+
+SARIF is a standard JSON format for the results of analysis tools. With `-o sarif`, GitHub
+code scanning can show seam's failures as alerts, track them over time, and let you dismiss
+them. Upload the file with GitHub's `github/codeql-action/upload-sarif` action. Each failed
+finding becomes one alert, with the explanation and the fixes as its message. The alert
+stays the same from one scan to the next, so a problem that keeps failing is not reported
+again as new. Code scanning expects every alert to point to a file, so seam's alerts point
+to a placeholder file named `seam` and name the affected hostnames separately. Unknown
+results are left out, because code scanning would turn each of them into an alert. The text
+and JSON outputs still list them.
 
 seam exits with status 0 when no check failed, 1 when at least one check failed, and 2 when
 it could not run, so it can alert you from cron or CI. Unknown results do not change the
