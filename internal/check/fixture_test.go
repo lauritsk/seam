@@ -105,6 +105,31 @@ func TestUnknownNamesCollectionError(t *testing.T) {
 	}
 }
 
+// Goal: a condition that reads a fact some matches lack, such as the certificate of a
+// failed handshake, gives an unknown result that names the collector's error.
+// Method: a condition that reads a missing fact on a node with an error status.
+func TestUnknownFromConditionNamesCollectionError(t *testing.T) {
+	text := "id: x\nversion: 1\ntitle: t\nseverity: low\nwhen: 'ep.san_match == \"none\"'\n" +
+		"explain: e\nfinding_key: [ep]\nmatch:\n  - { var: ep, type: Endpoint }\n"
+	current, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := graph.New()
+	g.AddNode("Endpoint", "a").AddFact(graph.Fact{
+		Name: "tls_status", Value: "error: EOF", Kind: graph.FactObserved, Source: "test",
+	})
+	findings, err := Run(g, []*Check{current})
+	if err != nil {
+		t.Fatal(err)
+	}
+	explanation := findings[0].Explanation
+	if findings[0].Result != ResultUnknown ||
+		!strings.HasSuffix(explanation, " because ep.tls_status failed: EOF") {
+		t.Errorf("got %s: %q", findings[0].Result, explanation)
+	}
+}
+
 func runFixture(t *testing.T, current *Check, fixturePath string) []string {
 	t.Helper()
 	data, err := os.ReadFile(fixturePath)
