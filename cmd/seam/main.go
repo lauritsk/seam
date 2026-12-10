@@ -1,0 +1,191 @@
+// Seam finds security problems that sit between a domain's DNS records, certificates, and
+// TLS servers.
+//
+// It maps a domain into a graph of hostnames, addresses, certificates, and policies, then
+// runs checks that compare what the domain declares with what its servers actually do.
+// For example, it reports a certificate issued by a certificate authority that the
+// domain's own CAA records do not allow.
+//
+// Usage:
+//
+//	seam scan [flags] hostname...
+//
+// The flags are:
+//
+//	-resolver host:port
+//		Query this DNS resolver. The default is the first resolver in
+//		/etc/resolv.conf, or 1.1.1.1:53 if there is none.
+//	-timeout duration
+//		Time limit for each DNS query and TLS handshake. The default is 5s, and the
+//		maximum is 1m.
+//	-json file
+//		Write the findings, the full graph, and the raw evidence as JSON.
+//	-html file
+//		Write a self-contained HTML report.
+//
+// Scanning sends ordinary DNS queries and completes one TLS handshake per address: the
+// same traffic a browser visiting the site would cause.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/miekg/dns"
+
+	"github.com/lauritsk/seam/checks"
+	"github.com/lauritsk/seam/internal/check"
+	"github.com/lauritsk/seam/internal/collect"
+	"github.com/lauritsk/seam/internal/derive"
+	"github.com/lauritsk/seam/internal/graph"
+	"github.com/lauritsk/seam/internal/report"
+)
+
+const (
+	maxTargets       = 64
+	resolverFallback = "1.1.1.1:53"
+	usage            = "usage: seam scan [-resolver host:port] [-timeout 5s] " +
+		"[-json file] [-html file] hostname..."
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "seam:", err)
+		os.Exit(1)
+	}
+}
+
+func run(arguments []string) error {
+	if len(arguments) == 0 || arguments[0] != "scan" {
+		return errors.New(usage)
+	}
+	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
+	resolver := flags.String("resolver", "",
+		"query this DNS resolver, as `host:port` (default from /etc/resolv.conf)")
+	timeout := flags.Duration("timeout", 5*time.Second,
+		"time limit for each DNS query and TLS handshake, at most 1m")
+	jsonPath := flags.String("json", "",
+		"write the findings, graph, and evidence as JSON to `file`")
+	htmlPath := flags.String("html", "", "write a self-contained HTML report to `file`")
+	if err := flags.Parse(arguments[1:]); err != nil {
+		return err
+	}
+	targets, err := parseTargets(flags.Args())
+	if err != nil {
+		return err
+	}
+	if *timeout <= 0 || *timeout > time.Minute {
+		return errors.New("timeout must be greater than 0 and at most 1m")
+	}
+	if *resolver == "" {
+		*resolver = systemResolver()
+	}
+
+	scan, err := scanTargets(targets, *resolver, *timeout)
+	if err != nil {
+		return err
+	}
+	printSummary(scan)
+	if err := writeFile(*jsonPath, scan, report.WriteJSON); err != nil {
+		return err
+	}
+	return writeFile(*htmlPath, scan, report.WriteHTML)
+}
+
+func parseTargets(arguments []string) ([]string, error) {
+	if len(arguments) == 0 || len(arguments) > maxTargets {
+		return nil, fmt.Errorf("give 1 to %d hostnames\n%s", maxTargets, usage)
+	}
+	targets := make([]string, 0, len(arguments))
+	for _, argument := range arguments {
+		name := collect.NormalizeName(argument)
+		if net.ParseIP(name) != nil {
+			return nil, fmt.Errorf("%q: give a hostname, not an IP address", argument)
+		}
+		if _, valid := dns.IsDomainName(name); !valid {
+			return nil, fmt.Errorf("%q is not a valid hostname", argument)
+		}
+		if collect.IsPublicSuffix(name) {
+			return nil, fmt.Errorf("%q is a public suffix, not a domain", argument)
+		}
+		targets = append(targets, name)
+	}
+	return targets, nil
+}
+
+func systemResolver() string {
+	config, err := dns.ClientConfigFromFile("/etc/resolv.conf")
+	if err != nil || len(config.Servers) == 0 {
+		fmt.Fprintf(os.Stderr, "seam: no system resolver found, using %s\n", resolverFallback)
+		return resolverFallback
+	}
+	return net.JoinHostPort(config.Servers[0], config.Port)
+}
+
+// shortcut: targets are scanned one after another. Scan them concurrently, with a limit,
+// once scans regularly cover more than a handful of hosts.
+func scanTargets(targets []string, resolver string, timeout time.Duration) (report.Scan, error) {
+	loaded, err := check.Load(checks.Files)
+	if err != nil {
+		return report.Scan{}, fmt.Errorf("load checks: %w", err)
+	}
+	scan := report.Scan{Targets: targets, StartedAt: time.Now().UTC()}
+	g := graph.New()
+	client := &collect.DNSClient{Server: resolver, Timeout: timeout}
+	for _, target := range targets {
+		g.AddNode("Hostname", target).AddFact(graph.Fact{
+			Name: "scan_target", Value: true, Kind: graph.FactDeclared, Source: "input",
+		})
+		collect.DNS(g, client, target)
+		collect.TLS(g, target, timeout)
+	}
+	derive.EffectiveCAA(g)
+	scan.Findings, err = check.Run(g, loaded)
+	if err != nil {
+		return report.Scan{}, err
+	}
+	scan.Graph = g.Snapshot()
+	return scan, nil
+}
+
+func printSummary(scan report.Scan) {
+	for _, finding := range scan.Findings {
+		label := strings.ToUpper(finding.Result)
+		if finding.Result == check.ResultFail {
+			label += " " + finding.Severity
+		}
+		fmt.Printf("%-13s %s\n", label, finding.Title)
+		fmt.Printf("              %s\n", finding.Key)
+		if finding.Explanation != "" {
+			fmt.Printf("              %s\n", finding.Explanation)
+		}
+		for _, fix := range finding.Fixes {
+			fmt.Printf("              fix: %s\n", fix)
+		}
+	}
+	counts := report.Counts(scan.Findings)
+	fmt.Printf("\n%d failed, %d unknown, %d passed · %d nodes, %d edges\n",
+		counts[check.ResultFail], counts[check.ResultUnknown], counts[check.ResultPass],
+		len(scan.Graph.Nodes), len(scan.Graph.Edges))
+}
+
+func writeFile(path string, scan report.Scan, write func(io.Writer, report.Scan) error) error {
+	if path == "" {
+		return nil
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := write(file, scan); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
+}
