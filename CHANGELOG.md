@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.2.0](https://github.com/lauritsk/seam/compare/v0.1.0...v0.2.0) (2026-12-10)
+
+
+### Features
+
+* **action:** publish a GitHub Action that runs seam scan ([#28](https://github.com/lauritsk/seam/issues/28)) ([465e4d8](https://github.com/lauritsk/seam/commit/465e4d80378ca87e0fabb5fe8ec83091c894583b))
+* **check:** say which collector error left a condition unable to decide ([#25](https://github.com/lauritsk/seam/issues/25)) ([2f79959](https://github.com/lauritsk/seam/commit/2f79959958424e8588355a6890aec167f70f0e44)), closes [#8](https://github.com/lauritsk/seam/issues/8)
+* **checks:** check mail servers over STARTTLS against an enforced MTA-STS policy ([#26](https://github.com/lauritsk/seam/issues/26)) ([298f05f](https://github.com/lauritsk/seam/commit/298f05f613039c40fd701991d69780f38a6c459f))
+* **checks:** check mail servers' DANE TLSA records against the live certificate ([#32](https://github.com/lauritsk/seam/issues/32)) ([7a21f2c](https://github.com/lauritsk/seam/commit/7a21f2c09e96ddde499030cd83858abd2b023742))
+* **checks:** flag CNAMEs to hosting service sites that nobody has claimed ([#24](https://github.com/lauritsk/seam/issues/24)) ([ecc5780](https://github.com/lauritsk/seam/commit/ecc578075c09a5f365d6262ed7822676a3798ba4))
+* **checks:** flag hostnames whose servers offer different TLS versions ([#22](https://github.com/lauritsk/seam/issues/22)) ([bd4d0c7](https://github.com/lauritsk/seam/commit/bd4d0c7fdc4e9c1130a4461c7014676b4cc12999)), closes [#7](https://github.com/lauritsk/seam/issues/7)
+* **checks:** flag hostnames whose servers use certificates from different CAs ([#23](https://github.com/lauritsk/seam/issues/23)) ([1ba637b](https://github.com/lauritsk/seam/commit/1ba637becad998fcf1167515cf91425457f95717))
+* **checks:** flag servers that offer nothing newer than TLS 1.1 ([#15](https://github.com/lauritsk/seam/issues/15)) ([4667ac7](https://github.com/lauritsk/seam/commit/4667ac754131c3e33213c56ba8e0fa68a66e62c8)), closes [#6](https://github.com/lauritsk/seam/issues/6)
+* **cli:** write SARIF output for GitHub code scanning ([#21](https://github.com/lauritsk/seam/issues/21)) ([fb1afe1](https://github.com/lauritsk/seam/commit/fb1afe14708148102e166173b888e5b5ab0aa63e))
+* **release:** publish SHA256SUMS with each release ([#20](https://github.com/lauritsk/seam/issues/20)) ([0e58582](https://github.com/lauritsk/seam/commit/0e58582893fd6cd76728cd2c131ddd02239923ec)), closes [#13](https://github.com/lauritsk/seam/issues/13)
+
+
+### Bug Fixes
+
+* **ccadb:** drop empty CAA domains from the CA table ([#17](https://github.com/lauritsk/seam/issues/17)) ([b713252](https://github.com/lauritsk/seam/commit/b713252ef1cf9a5a5a493a43348f3dc1780b74f2))
+* **ci:** keep the failing action test's SARIF report from being removed ([#30](https://github.com/lauritsk/seam/issues/30)) ([442c3f0](https://github.com/lauritsk/seam/commit/442c3f079b7432abe050336bb41e84db5a951b7c))
+* **collect:** count a redirect to an upper-case HTTPS URL as an upgrade ([#16](https://github.com/lauritsk/seam/issues/16)) ([7075062](https://github.com/lauritsk/seam/commit/70750629655f929b5a33f56ba4bd4b46fac0180a))
+* **release:** attach binaries to a draft release before publishing it ([#31](https://github.com/lauritsk/seam/issues/31)) ([350fc8f](https://github.com/lauritsk/seam/commit/350fc8fbd32a5d89bd9c8edbe70b411f70832bc8)), closes [#27](https://github.com/lauritsk/seam/issues/27)
+
 ## 0.1.0 (2026-12-10)
 
 
