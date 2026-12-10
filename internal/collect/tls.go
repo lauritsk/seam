@@ -155,9 +155,12 @@ func certificateNode(g *graph.Graph, certificate *x509.Certificate) *graph.Node 
 }
 
 func caNode(g *graph.Graph, leaf *x509.Certificate) *graph.Node {
-	name := leaf.Issuer.CommonName
-	if len(leaf.Issuer.Organization) > 0 {
-		name = leaf.Issuer.Organization[0]
+	name, identifiers, known := caOwner(leaf.AuthorityKeyId)
+	if !known {
+		name = leaf.Issuer.CommonName
+		if len(leaf.Issuer.Organization) > 0 {
+			name = leaf.Issuer.Organization[0]
+		}
 	}
 	if name == "" {
 		name = "unknown issuer"
@@ -167,11 +170,9 @@ func caNode(g *graph.Graph, leaf *x509.Certificate) *graph.Node {
 		return node
 	}
 	node.AddFact(tlsFact("display_name", name, graph.FactDeclared, ""))
-	identifiers := caaIdentifiersForIssuer(name)
-	if len(identifiers) > 0 {
+	if known {
 		node.AddFact(graph.Fact{
-			Name: "caa_identifiers", Value: identifiers, Kind: graph.FactDerived,
-			Source: "builtin-ca-table",
+			Name: "caa_identifiers", Value: identifiers, Kind: graph.FactDerived, Source: "ccadb",
 		})
 	}
 	return node

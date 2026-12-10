@@ -46,6 +46,18 @@ FROM base AS dev
 COPY --link . .
 CMD ["sh", "-c", "go test ./...; exec sleep infinity"]
 
+FROM base AS ccadb-sync
+RUN --mount=type=bind,target=. \
+    --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build <<EOF
+set -eu
+mkdir /out
+go run ./cmd/ccadb-sync > /out/ccadb.json
+EOF
+
+FROM scratch AS ccadb
+COPY --link --from=ccadb-sync /out/ccadb.json /
+
 FROM scratch AS binaries
 COPY --link --from=build /out/seam /
 

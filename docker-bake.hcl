@@ -56,3 +56,9 @@ target "release-binaries" {
   platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"]
   output    = ["type=local,dest=dist"]
 }
+
+target "ccadb" {
+  target          = "ccadb"
+  output          = ["type=local,dest=internal/collect"]
+  no-cache-filter = ["ccadb-sync"]
+}
