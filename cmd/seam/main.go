@@ -197,6 +197,18 @@ func printSummary(scan report.Scan, all bool) {
 			fmt.Printf("              fix: %s\n", fix)
 		}
 	}
+	skipped := 0
+	for _, node := range scan.Graph.Nodes {
+		for _, fact := range node.Facts {
+			if fact.Name == "tls_skipped" {
+				skipped++
+			}
+		}
+	}
+	if skipped > 0 {
+		fmt.Printf("\nIPv6 addresses skipped because this machine has no IPv6 route: %d\n",
+			skipped)
+	}
 	counts := report.Counts(scan.Findings)
 	fmt.Printf("\n%d failed, %d unknown, %d passed · %d nodes, %d edges\n",
 		counts[check.ResultFail], counts[check.ResultUnknown], counts[check.ResultPass],

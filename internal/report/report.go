@@ -83,20 +83,25 @@ const pageTemplate = `<!DOCTYPE html>
  {{index . "pass"}} passed</p>{{end}}
 
 <h2>Findings</h2>
-{{range .Findings}}
+{{range .Findings}}{{if ne .Result "pass"}}
 <div class="finding">
   <span class="badge {{.Result}}">{{.Result}}</span>
   {{if eq .Result "fail"}}<span class="badge">{{.Severity}}</span>{{end}}
   <strong>{{.Title}}</strong>
   <div class="muted"><code>{{.CheckID}}</code> v{{.CheckVersion}}
-    {{if gt .Instances 1}} · {{.Instances}} endpoints{{end}}</div>
+    {{if gt .Instances 1}} · {{.Instances}} matches{{end}}</div>
   {{if .Explanation}}<p>{{.Explanation}}</p>{{end}}
   {{if .Fixes}}<p><strong>Fix</strong></p><ul>{{range .Fixes}}<li>{{.}}</li>{{end}}</ul>{{end}}
   <details><summary class="muted">Evidence nodes</summary><ul>
     {{range $var, $id := .Bindings}}<li>{{$var}}: <code>{{$id}}</code></li>{{end}}
   </ul></details>
 </div>
-{{else}}<p class="muted">No checks applied to these targets.</p>{{end}}
+{{end}}{{end}}
+{{with counts .Findings}}{{if not (or (index . "fail") (index . "unknown"))}}
+<p class="muted">No problems found.</p>{{end}}
+<details><summary class="muted">Passed checks ({{index . "pass"}})</summary><ul>
+  {{range $.Findings}}{{if eq .Result "pass"}}<li><code>{{.Key}}</code></li>{{end}}{{end}}
+</ul></details>{{end}}
 
 <h2>Graph</h2>
 <table>
