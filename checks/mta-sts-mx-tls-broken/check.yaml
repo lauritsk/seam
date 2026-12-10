@@ -1,0 +1,36 @@
+id: mta-sts-mx-tls-broken
+version: 1
+title: Enforced MTA-STS policy lists a mail server without working TLS
+match:
+  - { var: h, type: Hostname }
+  - { var: policy, from: h, edge: HAS_MTA_STS_POLICY, type: Policy }
+  - { var: mx, from: h, edge: MX, type: Hostname }
+  - { var: ep, from: mx, edge: HAS_MAIL_ENDPOINT, type: Endpoint }
+  - { var: ip, from: ep, edge: AT_IP, type: IP }
+requires:
+  - policy.mode
+  - policy.unlisted_mx
+  - ep.starttls
+# A server without STARTTLS has no certificate facts, so the condition reads them only when
+# starttls is true. If the handshake failed after STARTTLS, those facts are missing and the
+# result is unknown.
+when: >-
+  policy.mode == "enforce" && !(mx.key in policy.unlisted_mx) &&
+  (!ep.starttls || ep.san_match == "none" || !ep.chain_valid)
+severity: high
+finding_key: [h, mx]
+explain: >-
+  {{.h.key}} enforces MTA-STS, and its policy lists the mail server {{.mx.key}}, but
+  {{if not .ep.starttls}}the server at {{.ip.key}} does not offer STARTTLS{{else if eq
+  .ep.san_match "none"}}the server at {{.ip.key}} presents a certificate that does not
+  cover {{.mx.key}}{{else}}the certificate of the server at {{.ip.key}} does not verify:
+  {{.ep.chain_error}}{{end}}. Sending servers that follow MTA-STS refuse to deliver mail to
+  it.
+fix:
+  - >-
+    Turn on STARTTLS on the server at {{.ip.key}}, with a certificate from a trusted CA
+    that covers {{.mx.key}} and has not expired.
+  - >-
+    Otherwise, change the mode in the policy file to testing until the server is fixed,
+    then change the id in the TXT record at _mta-sts.{{.h.key}} so senders fetch the new
+    policy.

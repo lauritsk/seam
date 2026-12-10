@@ -1,0 +1,18 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com }
+  - var: policy
+    type: Policy
+    key: mta-sts|example.com
+    facts: { mode: enforce, unlisted_mx: [mx.example.com] }
+  - { var: mx, type: Hostname, key: mx.example.com }
+  - var: ep
+    type: Endpoint
+    key: 192.0.2.25|25|tcp|mx.example.com
+    facts: { smtp_status: ok, starttls: false }
+  - { var: ip, type: IP, key: 192.0.2.25 }
+edges:
+  - [h, HAS_MTA_STS_POLICY, policy]
+  - [h, MX, mx]
+  - [mx, HAS_MAIL_ENDPOINT, ep]
+  - [ep, AT_IP, ip]
+expect: [pass]

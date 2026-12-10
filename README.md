@@ -82,7 +82,7 @@ subfinder -silent -d example.com | seam scan -
 | `--fail-on severity` | Exit with status 1 only for failures of at least this severity. Defaults to `info`, which counts every failure. |
 | `-o`, `--output format[=file]` | Write `text` (the default), `json`, `sarif`, or `html`. Repeat it for several outputs. |
 | `--resolver host[:port]` | DNS resolver to query, on port 53 unless you give one. Defaults to the first resolver in `/etc/resolv.conf`. |
-| `--timeout duration` | Time limit for each DNS query, TLS handshake, and web request. Defaults to 5s, at most 1m. |
+| `--timeout duration` | Time limit for each DNS query, TLS handshake, web request, and conversation with a mail server. Defaults to 5s, at most 1m. |
 
 Without `=file`, an output goes to standard output, so `seam scan -o json example.com | jq`
 works. The JSON holds the findings, the full graph, and the raw evidence. The HTML report is
@@ -126,8 +126,15 @@ every failure counts as new.
 
 A scan sends ordinary DNS queries, completes one TLS handshake per address, requests the
 home page over HTTP and HTTPS, and fetches the MTA-STS policy file if the domain announces
-one. That is the same traffic a browser or a sending mail server would cause. seam scans up
-to 8 hostnames at a time, with at most one TLS handshake to the same IP address at once.
+one. It also connects to each of the domain's mail servers on port 25, up to 8 servers and 4
+addresses for each, and sends STARTTLS, the command that switches a mail connection to TLS.
+It sends no mail. That is the same traffic a browser or a sending mail server would cause.
+seam scans up to 8 hostnames at a time, with at most one TLS handshake to the same IP
+address at once.
+
+Many networks, including most cloud and home connections, block outgoing connections to
+port 25. On such a network, the checks that need the mail servers report an unknown result
+that names the error.
 
 With `--ct`, seam also looks up each hostname's domain in Certificate Transparency logs,
 which are public records of every certificate that trusted certificate authorities issue.
@@ -157,6 +164,7 @@ contacts no one but the domain's own servers and your DNS resolver.
 | `mail-dmarc-not-enforced` | The DMARC policy does not quarantine or reject spoofed mail, as with `p=none`. |
 | `mta-sts-policy-unavailable` | MTA-STS is announced, but its policy file cannot be fetched. |
 | `mta-sts-mx-not-listed` | An enforced MTA-STS policy leaves out one of the mail servers. |
+| `mta-sts-mx-tls-broken` | An enforced MTA-STS policy lists a mail server without STARTTLS or without a valid certificate for its name. |
 
 CAA records name the certificate authorities (CAs) allowed to issue certificates for a
 domain. SPF lists the servers allowed to send mail for a domain. DMARC tells receiving mail

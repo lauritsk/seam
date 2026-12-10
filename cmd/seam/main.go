@@ -49,16 +49,21 @@
 //		Query this DNS resolver. The port defaults to 53. The default resolver is the
 //		first one in /etc/resolv.conf, or 1.1.1.1:53 if there is none.
 //	--timeout duration
-//		Time limit for each DNS query, TLS handshake, and web request. The default is 5s,
-//		and the maximum is 1m.
+//		Time limit for each DNS query, TLS handshake, web request, and conversation
+//		with a mail server. The default is 5s, and the maximum is 1m.
 //	-h, --help
 //		Show this help.
 //
 // Scanning sends ordinary DNS queries, completes one TLS handshake per address, requests the
 // home page over HTTP and HTTPS, and fetches the MTA-STS policy file if the domain announces
-// one: the same traffic a browser or a sending mail server would cause. Only --ct contacts a
-// third party. seam scans up to 8 hostnames at a time, with at most one TLS handshake to the
-// same IP address at once.
+// one. It also connects to each of the domain's mail servers on port 25, up to 8 servers and
+// 4 addresses for each, and sends STARTTLS, the command that switches a mail connection to
+// TLS. It sends no mail. That is the same traffic a browser or a sending mail server would
+// cause. Only --ct contacts a third party. seam scans up to 8 hostnames at a time, with at
+// most one TLS handshake to the same IP address at once.
+//
+// Many networks block outgoing connections to port 25. On such a network, the checks that
+// need the mail servers report an unknown result that names the error.
 //
 // The exit status is 0 when no check failed, 1 when at least one check failed, and 2 when
 // seam could not run. With --baseline, the status is 1 only when a check fails that did not
