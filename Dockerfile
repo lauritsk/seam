@@ -40,11 +40,12 @@ RUN --mount=type=bind,target=. \
 FROM base AS build
 ARG TARGETOS
 ARG TARGETARCH
+ARG VERSION=dev
 RUN --mount=type=bind,target=. \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/seam ./cmd/seam
+    go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/seam ./cmd/seam
 
 FROM scratch AS binaries
 COPY --link --from=build /out/seam /

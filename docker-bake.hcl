@@ -36,6 +36,7 @@ target "vulncheck" {
 
 target "binaries" {
   target    = "binaries"
+  args      = { VERSION = VERSION }
   platforms = ["local"]
   output    = ["type=local,dest=bin"]
 }
@@ -48,6 +49,7 @@ target "ccadb" {
 
 target "image" {
   target = "image"
+  args   = { VERSION = VERSION }
   tags   = ["${IMAGE}:${VERSION}"]
 }
 

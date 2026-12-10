@@ -9,6 +9,7 @@
 // Usage:
 //
 //	seam scan [flags] hostname...
+//	seam --version
 //
 // Flags may come before or after the hostnames. The flags are:
 //
@@ -56,6 +57,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -80,6 +82,10 @@ const (
 	usage              = "usage: seam scan [flags] hostname..."
 )
 
+// version is set at build time with -ldflags "-X main.version=...". It is empty in a plain
+// go build or go install, and the module version is used instead.
+var version string
+
 // errChecksFailed reports that the scan completed and at least one check failed.
 var errChecksFailed = errors.New("checks failed")
 
@@ -97,6 +103,10 @@ func main() {
 func run(arguments []string) error {
 	if len(arguments) > 0 && slices.Contains([]string{"-h", "--help", "help"}, arguments[0]) {
 		fmt.Println(usage + "\nRun seam scan --help for the flags.")
+		return nil
+	}
+	if len(arguments) > 0 && slices.Contains([]string{"--version", "version"}, arguments[0]) {
+		fmt.Println("seam", buildVersion())
 		return nil
 	}
 	if len(arguments) == 0 || arguments[0] != "scan" {
@@ -136,6 +146,13 @@ func run(arguments []string) error {
 		return errChecksFailed
 	}
 	return nil
+}
+
+func buildVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && version == "" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return version
 }
 
 type options struct {
