@@ -1,0 +1,35 @@
+id: caa-live-cert-ca-not-permitted
+version: 1
+title: Live certificate issued by a CA the CAA policy does not permit
+match:
+  - { var: h, type: Hostname }
+  - { var: caa, from: h, edge: GOVERNED_BY, type: Policy }
+  - { var: ep, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+  - { var: cert, from: ep, edge: PRESENTS, type: Certificate }
+  - { var: ca, from: cert, edge: ISSUED_BY, type: CA }
+requires:
+  - caa.issue_list
+  - caa.issue_restricted
+  - caa.wild_list
+  - caa.wild_restricted
+  - ep.san_match
+  - ca.caa_identifiers
+when: >-
+  ep.san_match == "wildcard"
+    ? caa.wild_restricted && !caa.wild_list.exists(d, d in ca.caa_identifiers)
+    : caa.issue_restricted && !caa.issue_list.exists(d, d in ca.caa_identifiers)
+severity: high
+finding_key: [h, cert]
+explain: >-
+  {{.h.key}} serves a {{if eq .ep.san_match "wildcard"}}wildcard {{end}}certificate
+  from {{.ca.display_name}}, but the CAA policy published at {{.caa.found_at}} only permits:
+  {{if eq .ep.san_match "wildcard"}}{{join .caa.wild_list ", "}}{{else}}{{join .caa.issue_list ", "}}{{end}}.
+  Renewals from this CA will fail, or the certificate was issued outside your policy.
+fix:
+  - >-
+    If {{.ca.display_name}} is intended, add this record at {{.caa.found_at}}:
+    CAA 0 {{if eq .ep.san_match "wildcard"}}issuewild{{else}}issue{{end}}
+    "{{index .ca.caa_identifiers 0}}"
+  - >-
+    Otherwise, search Certificate Transparency logs for {{.h.key}} to find who requested
+    this certificate, and revoke it if it is not yours.

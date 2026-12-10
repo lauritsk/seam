@@ -1,0 +1,26 @@
+nodes:
+  - { var: h, type: Hostname, key: www.example.com }
+  - var: caa
+    type: Policy
+    key: caa|www.example.com
+    facts:
+      found_at: example.com
+      issue_list: [digicert.com]
+      issue_restricted: true
+      wild_list: [letsencrypt.org]
+      wild_restricted: true
+  - var: ep
+    type: Endpoint
+    key: 192.0.2.1|443|tcp|www.example.com
+    facts: { san_match: wildcard }
+  - { var: cert, type: Certificate, key: aa }
+  - var: ca
+    type: CA
+    key: let's encrypt
+    facts: { display_name: Let's Encrypt, caa_identifiers: [letsencrypt.org] }
+edges:
+  - [h, GOVERNED_BY, caa]
+  - [h, HAS_ENDPOINT, ep]
+  - [ep, PRESENTS, cert]
+  - [cert, ISSUED_BY, ca]
+expect: [pass]

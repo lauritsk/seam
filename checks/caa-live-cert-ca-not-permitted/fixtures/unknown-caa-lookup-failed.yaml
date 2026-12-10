@@ -1,0 +1,18 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com }
+  - var: caa
+    type: Policy
+    key: caa|example.com
+    facts: { complete: false, missing_at: example.com }
+  - { var: ep, type: Endpoint, key: 192.0.2.1|443|tcp|example.com, facts: { san_match: exact } }
+  - { var: cert, type: Certificate, key: aa }
+  - var: ca
+    type: CA
+    key: digicert inc
+    facts: { display_name: DigiCert Inc, caa_identifiers: [digicert.com] }
+edges:
+  - [h, GOVERNED_BY, caa]
+  - [h, HAS_ENDPOINT, ep]
+  - [ep, PRESENTS, cert]
+  - [cert, ISSUED_BY, ca]
+expect: [unknown]
