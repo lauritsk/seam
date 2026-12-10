@@ -5,8 +5,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"errors"
 	"net"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/lauritsk/seam/internal/assert"
@@ -27,6 +29,11 @@ const (
 // Each certificate's issuer is looked up in an embedded copy of the Common CA Database
 // (CCADB), which lists the domains every trusted CA accepts in CAA records. An issuer that
 // is not listed gets no such list, so checks that need it report an unknown result.
+//
+// If the machine running seam cannot reach IPv6 addresses at all, TLS skips the hostname's
+// IPv6 addresses and records a "tls_skipped" fact on the hostname instead. Otherwise every
+// site with both IPv4 and IPv6 addresses would get unknown results caused by the scanning
+// machine rather than by the site.
 //
 // TLS reads the addresses from the graph, so call [DNS] for the hostname first.
 func TLS(g *graph.Graph, hostname string, timeout time.Duration) {
@@ -59,11 +66,15 @@ func resolvedAddresses(g *graph.Graph, host *graph.Node) []*graph.Node {
 }
 
 func collectEndpoint(g *graph.Graph, host *graph.Node, address *graph.Node, timeout time.Duration) {
+	state, err := handshake(address.Key, host.Key, timeout)
+	if errors.Is(err, syscall.ENETUNREACH) && strings.Contains(address.Key, ":") {
+		skipped := address.Key + ": this machine has no IPv6 route"
+		host.AddFact(tlsFact("tls_skipped", skipped, graph.FactObserved, ""))
+		return
+	}
 	endpoint := g.AddNode("Endpoint", address.Key+"|"+tlsPort+"|tcp|"+host.Key)
 	g.AddEdge(host, "HAS_ENDPOINT", endpoint)
 	g.AddEdge(endpoint, "AT_IP", address)
-
-	state, err := handshake(address.Key, host.Key, timeout)
 	if err != nil {
 		endpoint.AddFact(tlsFact("tls_status", "error: "+err.Error(), graph.FactObserved, ""))
 		return
