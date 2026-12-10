@@ -203,25 +203,31 @@ images. Pulling images from `dhi.io` needs the repository secrets `DHI_USERNAME`
 
 ## Releasing
 
-First refresh the CA data, which is built into seam, and commit it if it changed:
+Before merging a release pull request, refresh the CA data that seam embeds. Commit
+any changes to `main` so the release includes them.
 
 ```sh
 docker buildx bake ccadb
 ```
 
-Release Please uses [Conventional Commits](https://www.conventionalcommits.org/) on
-`main` to propose a version and update `CHANGELOG.md` in a release pull request.
+Release Please uses commit messages on `main` to propose a version and update
+`CHANGELOG.md` in a release pull request. Write commit messages using Conventional
+Commits. [Conventional Commits specification](https://www.conventionalcommits.org/)
 Check the proposed version and changelog, then merge the pull request after CI passes.
 Release Please publishes a GitHub release with a tag such as `v0.1.0`. The
-`release` workflow starts when the release is published. It builds from the tag and
-does the following.
+`release` workflow builds from that tag. Once it succeeds, the release includes
+the following artifacts.
 
-- Pushes the image to `ghcr.io/lauritsk/seam` for `linux/amd64` and `linux/arm64`
+- An image at `ghcr.io/lauritsk/seam` for `linux/amd64` and `linux/arm64`
   with a software bill of materials (SBOM). For `v0.1.0`, the image tags are
   `0.1.0`, `0.1`, and `latest`.
-- Attaches the binaries to the GitHub release.
-- Attests the image and each binary so users can verify where they were built.
-  See [Install](#install).
+- Binaries for Linux and macOS, each available for AMD64 and ARM64, attached to
+  the GitHub release.
+- Attestations for the image and binaries that users can verify. [Verification instructions](#install)
+
+Release Please defaults to `1.0.0` for the first release. To choose another
+version, add a footer such as `Release-As: 0.1.0` to a commit on `main`.
+[Release Please version overrides](https://github.com/googleapis/release-please#how-do-i-change-the-version-number)
 
 ### Set up Release Please
 
