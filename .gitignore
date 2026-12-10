@@ -1,0 +1,12 @@
+/*
+!/.gitignore
+!/.dockerignore
+!/Dockerfile
+!/compose.yaml
+!/docker-bake.hcl
+!/go.mod
+!/go.sum
+!/cmd/
+!/internal/
+!/checks/
+!/README.md
