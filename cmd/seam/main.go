@@ -11,6 +11,9 @@
 //	seam scan [flags] hostname...
 //	seam --version
 //
+// The scan command checks each hostname and reports what it found. The --version flag
+// prints the version of seam.
+//
 // Flags may come before or after the hostnames. The flags are:
 //
 //	--all
@@ -82,8 +85,9 @@ const (
 	usage              = "usage: seam scan [flags] hostname..."
 )
 
-// version is set at build time with -ldflags "-X main.version=...". It is empty in a plain
-// go build or go install, and the module version is used instead.
+// version is the release version of seam, such as "0.1.0". Release builds set it with
+// -ldflags "-X main.version=0.1.0". It is empty after a plain go build or go install, and
+// seam then prints the module version that Go recorded in the binary.
 var version string
 
 // errChecksFailed reports that the scan completed and at least one check failed.

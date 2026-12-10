@@ -11,15 +11,16 @@ of reporting a pass.
 
 ## Install
 
-Download a binary for Linux or macOS from the
-[latest release](https://github.com/lauritsk/seam/releases/latest) and make it executable:
+Each [release](https://github.com/lauritsk/seam/releases/latest) has a binary for Linux
+and macOS on amd64 and arm64, named `seam-<os>-<arch>`. Download the one for your system
+and make it executable:
 
 ```sh
 curl -LO https://github.com/lauritsk/seam/releases/latest/download/seam-linux-amd64
 install -m 755 seam-linux-amd64 ~/.local/bin/seam
 ```
 
-Or install it with Go:
+Or install it with Go 1.27.5 or newer:
 
 ```sh
 go install github.com/lauritsk/seam/cmd/seam@latest
@@ -33,8 +34,8 @@ docker run --rm ghcr.io/lauritsk/seam:0.1.0 scan example.com
 
 `seam --version` prints the version you have.
 
-Every binary and image comes with a signed build provenance attestation, which proves it
-was built by this repository's release workflow. To check one, use the
+The release workflow signs every binary and image with a record of the commit and workflow
+that built it. To check that a download really came from this repository, use the
 [GitHub CLI](https://cli.github.com/):
 
 ```sh
@@ -163,20 +164,27 @@ Checks are YAML files in `checks/<id>/check.yaml`. Each one comes with test grap
 `checks/<id>/fixtures/` that show it passing, failing, and being unable to decide. The file
 format is documented on the `Definition` type in `internal/check`.
 
-The CI workflow runs `bake --check` and `bake validate` on every push to `main` and every
-pull request, and checks that `.github/workflows/actions.lock` pins every action the
-workflows use. Run `gh actions-lock` after changing a `uses:` line. Dependabot keeps the
-actions, Go modules, and base images up to date, and a weekly workflow refreshes the CA data.
-Each of these opens a pull request. Pulling from `dhi.io` needs the secrets `DHI_USERNAME`
-and `DHI_TOKEN`, set both as Actions secrets and as Dependabot secrets.
+CI runs `bake --check` and `bake validate` on every push to `main` and on every pull
+request. It also checks that `.github/workflows/actions.lock` records the exact commit of
+every action the workflows use. After you change a `uses:` line, update that file with
+`gh actions-lock`, from the [gh-actions-lock](https://github.com/github/gh-actions-lock)
+extension.
+
+Dependabot opens pull requests for new versions of the actions, Go modules, and base
+images, and a weekly workflow opens one when the CA data changes. Pulling images from
+`dhi.io` needs the repository secrets `DHI_USERNAME` and `DHI_TOKEN`, set for both Actions
+and Dependabot.
 
 ## Releasing
 
-Push a tag such as `v0.1.0` on a commit that passed CI. The release workflow pushes the
-image to `ghcr.io/lauritsk/seam` for linux/amd64 and linux/arm64 with a software bill of
-materials, and attaches binaries for Linux and macOS to a GitHub release. The image and the
-binaries get build provenance attestations, signed through Sigstore. To build the binaries
-locally:
+Push a tag such as `v0.1.0` on a commit that passed CI. The release workflow then:
+
+- Pushes the image to `ghcr.io/lauritsk/seam` for linux/amd64 and linux/arm64, tagged
+  `0.1.0`, `0.1`, and `latest`, with a list of the software it contains (an SBOM).
+- Attaches the binaries to a GitHub release with generated release notes.
+- Signs the image and each binary, as described in [Install](#install).
+
+To build the release binaries locally:
 
 ```sh
 VERSION=<version> docker buildx bake release-binaries   # into ./dist
