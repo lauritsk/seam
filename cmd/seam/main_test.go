@@ -5,8 +5,12 @@ package main
 // Method: a table of arguments, including shapes that loose DNS name checks accept.
 
 import (
+	"fmt"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/lauritsk/seam/internal/graph"
 )
 
 func TestParseTargets(t *testing.T) {
@@ -81,5 +85,44 @@ func TestParseFlags(t *testing.T) {
 		if err != nil || chosen.resolver != want {
 			t.Errorf("--resolver %s: got %q, %v, want %q", given, chosen.resolver, err, want)
 		}
+	}
+}
+
+// Goal: --ct must keep the hostnames given on the command line first, scan each discovered
+// name once, search each registrable domain once, and never pass the target limit.
+// Method: a fake Certificate Transparency lookup that returns far more names than fit,
+// with repeats and names that are already targets.
+func TestDiscoverTargets(t *testing.T) {
+	var searched []string
+	lookup := func(_ *graph.Graph, domain string, _ time.Duration) ([]string, error) {
+		searched = append(searched, domain)
+		names := []string{"www." + domain, "api." + domain, "API." + domain + "."}
+		for index := range 2 * maxTargets {
+			names = append(names, fmt.Sprintf("host-%03d.%s", index, domain))
+		}
+		return names, nil
+	}
+	given := []string{"www.example.com", "api.example.com", "example.org"}
+
+	got := discoverTargets(graph.New(), slices.Clone(given), time.Second, lookup)
+
+	if want := []string{"example.com", "example.org"}; !slices.Equal(searched, want) {
+		t.Errorf("searched %q, want %q", searched, want)
+	}
+	if len(got) != maxTargets {
+		t.Errorf("got %d targets, want the limit of %d", len(got), maxTargets)
+	}
+	if !slices.Equal(got[:len(given)], given) {
+		t.Errorf("got %q first, want the given targets %q", got[:len(given)], given)
+	}
+	seen := map[string]bool{}
+	for _, name := range got {
+		if seen[name] {
+			t.Errorf("%s is a target twice", name)
+		}
+		seen[name] = true
+	}
+	if found := got[len(given):]; !slices.IsSorted(found) {
+		t.Errorf("the discovered names are not sorted: %q", found)
 	}
 }
