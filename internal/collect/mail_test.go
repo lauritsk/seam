@@ -43,3 +43,21 @@ func TestMXListed(t *testing.T) {
 		}
 	}
 }
+
+// Goal: the weak-DMARC check reads dmarc_policy, so the policy must be the one receivers
+// apply, including the sp tag for subdomains.
+// Method: a table of records and tags.
+func TestDMARCPolicy(t *testing.T) {
+	tests := []struct{ record, tag, want string }{
+		{"v=DMARC1; p=reject", "p", "reject"},
+		{"v=DMARC1;p=None;rua=mailto:a@example.com", "p", "none"},
+		{"v=DMARC1; p=reject; sp=none", "sp", "none"},
+		{"v=DMARC1; p=quarantine", "sp", "quarantine"},
+		{"v=DMARC1; rua=mailto:a@example.com", "p", ""},
+	}
+	for _, test := range tests {
+		if got := dmarcPolicy(test.record, test.tag); got != test.want {
+			t.Errorf("%q with %s: got %q, want %q", test.record, test.tag, got, test.want)
+		}
+	}
+}

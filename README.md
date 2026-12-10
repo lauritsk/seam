@@ -103,6 +103,7 @@ TLS handshake to the same IP address at once.
 | `mail-spf-multiple` | A domain publishes more than one SPF record, so SPF always fails. |
 | `mail-spf-allows-any-sender` | The SPF record ends in `+all` or `?all`, so it stops no sender. |
 | `mail-dmarc-missing` | A domain receives mail but publishes no DMARC policy. |
+| `mail-dmarc-not-enforced` | The DMARC policy does not quarantine or reject spoofed mail, as with `p=none`. |
 | `mta-sts-policy-unavailable` | MTA-STS is announced, but its policy file cannot be fetched. |
 | `mta-sts-mx-not-listed` | An enforced MTA-STS policy leaves out one of the mail servers. |
 

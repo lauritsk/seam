@@ -69,18 +69,44 @@ func collectMX(g *graph.Graph, client *DNSClient, host *graph.Node) bool {
 	return response.Rcode == dns.RcodeSuccess || response.Rcode == dns.RcodeNameError
 }
 
+// collectDMARC records the DMARC records that apply to the host as dmarc_records. When there
+// is exactly one, it also records the policy that record sets for the host as dmarc_policy.
+// Receivers ignore DMARC when a domain has more than one record, so then there is no policy.
 func collectDMARC(g *graph.Graph, client *DNSClient, host *graph.Node) {
 	records, evidence, known := txtRecords(g, client, host, "_dmarc."+host.Key, "v=DMARC1",
 		"dmarc_status")
+	policyTag := "p"
 	organization, err := publicsuffix.EffectiveTLDPlusOne(host.Key)
 	if known && len(records) == 0 && err == nil && organization != host.Key {
-		// Receivers fall back to the organization's policy (RFC 7489, section 6.6.3).
+		// Receivers fall back to the organization's policy (RFC 7489, section 6.6.3), and
+		// its sp tag, when present, sets the policy for subdomains.
 		records, evidence, known = txtRecords(g, client, host, "_dmarc."+organization,
 			"v=DMARC1", "dmarc_status")
+		policyTag = "sp"
 	}
-	if known {
-		host.AddFact(dnsFact("dmarc_records", records, graph.FactDeclared, evidence))
+	if !known {
+		return
 	}
+	host.AddFact(dnsFact("dmarc_records", records, graph.FactDeclared, evidence))
+	if len(records) == 1 {
+		policy := dmarcPolicy(records[0].(string), policyTag)
+		host.AddFact(dnsFact("dmarc_policy", policy, graph.FactDerived, evidence))
+	}
+}
+
+// dmarcPolicy returns the value of tag, "p" or "sp", in a DMARC record, in lower case. A
+// record without an sp tag applies its p tag to subdomains too, so a missing sp falls back
+// to p. A record without a p tag gives "".
+func dmarcPolicy(record, tag string) string {
+	tags := map[string]string{}
+	for _, field := range strings.Split(record, ";") {
+		key, value, _ := strings.Cut(field, "=")
+		tags[strings.TrimSpace(key)] = strings.ToLower(strings.TrimSpace(value))
+	}
+	if policy, found := tags[tag]; found {
+		return policy
+	}
+	return tags["p"]
 }
 
 // txtRecords returns the TXT records at name that start with version, records the lookup's

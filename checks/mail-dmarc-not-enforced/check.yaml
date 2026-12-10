@@ -1,0 +1,21 @@
+id: mail-dmarc-not-enforced
+version: 1
+title: DMARC policy does not ask receivers to block spoofed mail
+match:
+  - { var: h, type: Hostname }
+  - { var: mx, from: h, edge: MX, type: Hostname }
+requires:
+  - h.dmarc_records
+when: >-
+  size(h.dmarc_records) == 1 && !(h.dmarc_policy in ["quarantine", "reject"])
+severity: low
+finding_key: [h]
+explain: >-
+  The DMARC policy for {{.h.key}} does not ask receiving servers to quarantine or reject
+  mail that fails DMARC, so mail that falsely claims to come from {{.h.key}} can still
+  reach inboxes.
+fix:
+  - >-
+    Once the DMARC reports show that all of your legitimate mail passes, set p=quarantine,
+    then p=reject, in the DMARC record for {{.h.key}}. A subdomain without its own record
+    follows the sp tag of its parent domain's record, or its p tag if there is no sp tag.

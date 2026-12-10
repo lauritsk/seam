@@ -1,0 +1,6 @@
+nodes:
+  - { var: h, type: Hostname, key: example.com, facts: { dmarc_records: ['v=DMARC1; p=reject'], dmarc_policy: reject } }
+  - { var: mx, type: Hostname, key: mail.example.com }
+edges:
+  - [h, MX, mx]
+expect: [pass]
