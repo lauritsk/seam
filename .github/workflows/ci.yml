@@ -49,12 +49,15 @@ jobs:
         with:
           source: .
           targets: binaries
+      # Each step that writes a SARIF report needs its own path, because every scan
+      # removes the file at its path before it runs.
       - id: failing
         continue-on-error: true
         uses: ./
         with:
           binary: bin/seam
           targets: example.com
+          sarif-file: ${{ runner.temp }}/failing.sarif
           checks-directory: ${{ env.TEST_CHECKS }}
           args: ${{ env.TEST_ARGS }}
       - id: reporting
