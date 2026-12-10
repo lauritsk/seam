@@ -87,6 +87,13 @@ func collectEndpoint(g *graph.Graph, host *graph.Node, address *graph.Node, time
 		endpoint.AddFact(tlsFact("tls_status", "error: "+err.Error(), graph.FactObserved, ""))
 		return
 	}
+	recordTLS(g, endpoint, state, host.Key)
+}
+
+// recordTLS records on endpoint what a server presented in a completed TLS handshake: the
+// TLS version, the cipher suite, the certificate chain, and whether the certificate covers
+// serverName and verifies.
+func recordTLS(g *graph.Graph, endpoint *graph.Node, state tls.ConnectionState, serverName string) {
 	certificates := state.PeerCertificates
 	assert.True(len(certificates) > 0, "a completed handshake must carry a certificate")
 
@@ -95,9 +102,9 @@ func collectEndpoint(g *graph.Graph, host *graph.Node, address *graph.Node, time
 	endpoint.AddFact(tlsFact("tls_version", version, graph.FactObserved, ""))
 	cipher := tls.CipherSuiteName(state.CipherSuite)
 	endpoint.AddFact(tlsFact("tls_cipher", cipher, graph.FactObserved, ""))
-	match := sanMatch(certificates[0], host.Key)
+	match := sanMatch(certificates[0], serverName)
 	endpoint.AddFact(tlsFact("san_match", match, graph.FactDerived, ""))
-	verifyError := verifyChain(certificates, host.Key)
+	verifyError := verifyChain(certificates, serverName)
 	endpoint.AddFact(tlsFact("chain_valid", verifyError == "", graph.FactObserved, ""))
 	if verifyError != "" {
 		endpoint.AddFact(tlsFact("chain_error", verifyError, graph.FactObserved, ""))
@@ -109,18 +116,25 @@ func handshake(
 	address string, serverName string, timeout time.Duration,
 ) (tls.ConnectionState, error) {
 	dialer := &net.Dialer{Timeout: timeout}
-	config := &tls.Config{
-		ServerName:         serverName,
-		MinVersion:         tls.VersionTLS10,
-		InsecureSkipVerify: true, // verifyChain records a bad chain as a fact instead.
-	}
-	connection, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(address, tlsPort), config)
+	connection, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(address, tlsPort),
+		inspectionConfig(serverName))
 	if err != nil {
 		return tls.ConnectionState{}, err
 	}
 	state := connection.ConnectionState()
 	_ = connection.Close()
 	return state, nil
+}
+
+// inspectionConfig returns a TLS client configuration for recording what a server
+// presents. It accepts any certificate and TLS 1.0 or later, so the handshake completes
+// with a badly set up server too. verifyChain then records a bad certificate as a fact.
+func inspectionConfig(serverName string) *tls.Config {
+	return &tls.Config{
+		ServerName:         serverName,
+		MinVersion:         tls.VersionTLS10,
+		InsecureSkipVerify: true,
+	}
 }
 
 func sanMatch(certificate *x509.Certificate, hostname string) string {
