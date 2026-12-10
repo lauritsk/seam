@@ -10,37 +10,6 @@ import (
 	"github.com/lauritsk/seam/internal/graph"
 )
 
-func caaRecord(tag string, value string) any {
-	return map[string]any{"flag": 0, "tag": tag, "value": value}
-}
-
-func buildTree(hostRecords any, parentRecords any) (*graph.Graph, *graph.Node) {
-	g := graph.New()
-	host := g.AddNode("Hostname", "www.example.com")
-	parent := g.AddNode("Hostname", "example.com")
-	host.AddFact(graph.Fact{
-		Name: "scan_target", Value: true, Kind: graph.FactDeclared, Source: "test",
-	})
-	for node, records := range map[*graph.Node]any{host: hostRecords, parent: parentRecords} {
-		if records != nil {
-			node.AddFact(graph.Fact{
-				Name: "caa_records", Value: records, Kind: graph.FactDeclared, Source: "test",
-			})
-		}
-	}
-	g.AddEdge(host, "CHILD_OF", parent)
-	return g, host
-}
-
-func policyFacts(t *testing.T, g *graph.Graph, host *graph.Node) map[string]any {
-	t.Helper()
-	edges := g.EdgesOut(host.ID, "GOVERNED_BY")
-	if len(edges) == 0 {
-		return nil
-	}
-	return g.Node(edges[0].To).Attributes()
-}
-
 func TestEffectiveCAA(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -100,4 +69,35 @@ func TestEffectiveCAA(t *testing.T) {
 			}
 		})
 	}
+}
+
+func caaRecord(tag string, value string) any {
+	return map[string]any{"flag": 0, "tag": tag, "value": value}
+}
+
+func buildTree(hostRecords any, parentRecords any) (*graph.Graph, *graph.Node) {
+	g := graph.New()
+	host := g.AddNode("Hostname", "www.example.com")
+	parent := g.AddNode("Hostname", "example.com")
+	host.AddFact(graph.Fact{
+		Name: "scan_target", Value: true, Kind: graph.FactDeclared, Source: "test",
+	})
+	for node, records := range map[*graph.Node]any{host: hostRecords, parent: parentRecords} {
+		if records != nil {
+			node.AddFact(graph.Fact{
+				Name: "caa_records", Value: records, Kind: graph.FactDeclared, Source: "test",
+			})
+		}
+	}
+	g.AddEdge(host, "CHILD_OF", parent)
+	return g, host
+}
+
+func policyFacts(t *testing.T, g *graph.Graph, host *graph.Node) map[string]any {
+	t.Helper()
+	edges := g.EdgesOut(host.ID, "GOVERNED_BY")
+	if len(edges) == 0 {
+		return nil
+	}
+	return g.Node(edges[0].To).Attributes()
 }

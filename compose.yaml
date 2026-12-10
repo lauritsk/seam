@@ -1,6 +1,11 @@
 name: seam
 
 services:
+  seam:
+    build:
+      target: image
+    profiles: [cli]
+
   dev:
     build:
       target: dev
@@ -21,11 +26,6 @@ services:
           path: go.mod
         - action: rebuild
           path: go.sum
-
-  seam:
-    build:
-      target: image
-    profiles: [cli]
 
 volumes:
   go-build-cache:

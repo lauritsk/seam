@@ -6,6 +6,10 @@ ARG STATIC_IMAGE=dhi.io/static:20250419-debian13@sha256:a8b4393a4c9022a9cd165ccb
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS base
 WORKDIR /src
 
+FROM base AS dev
+COPY --link . .
+CMD ["sh", "-c", "go test ./...; exec sleep infinity"]
+
 FROM base AS lint
 RUN --mount=type=bind,target=. \
     --mount=type=cache,target=/go/pkg/mod \
@@ -42,9 +46,8 @@ RUN --mount=type=bind,target=. \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/seam ./cmd/seam
 
-FROM base AS dev
-COPY --link . .
-CMD ["sh", "-c", "go test ./...; exec sleep infinity"]
+FROM scratch AS binaries
+COPY --link --from=build /out/seam /
 
 FROM base AS ccadb-sync
 RUN --mount=type=bind,target=. \
@@ -57,9 +60,6 @@ EOF
 
 FROM scratch AS ccadb
 COPY --link --from=ccadb-sync /out/ccadb.json /
-
-FROM scratch AS binaries
-COPY --link --from=build /out/seam /
 
 FROM ${STATIC_IMAGE} AS image
 COPY --link --from=build /out/seam /seam

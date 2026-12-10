@@ -29,14 +29,9 @@ target "test" {
 }
 
 target "vulncheck" {
-  inherits = ["_validate"]
-  target   = "vulncheck"
+  inherits        = ["_validate"]
+  target          = "vulncheck"
   no-cache-filter = ["vulncheck"]
-}
-
-target "image" {
-  target = "image"
-  tags   = ["${IMAGE}:${VERSION}"]
 }
 
 target "binaries" {
@@ -45,20 +40,25 @@ target "binaries" {
   output    = ["type=local,dest=bin"]
 }
 
+target "ccadb" {
+  target          = "ccadb"
+  output          = ["type=local,dest=internal/collect"]
+  no-cache-filter = ["ccadb-sync"]
+}
+
+target "image" {
+  target = "image"
+  tags   = ["${IMAGE}:${VERSION}"]
+}
+
 target "release" {
   inherits  = ["image"]
   platforms = ["linux/amd64", "linux/arm64"]
-  attest = ["type=sbom", "type=provenance,mode=max"]
+  attest    = ["type=sbom", "type=provenance,mode=max"]
 }
 
 target "release-binaries" {
   inherits  = ["binaries"]
   platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"]
   output    = ["type=local,dest=dist"]
-}
-
-target "ccadb" {
-  target          = "ccadb"
-  output          = ["type=local,dest=internal/collect"]
-  no-cache-filter = ["ccadb-sync"]
 }

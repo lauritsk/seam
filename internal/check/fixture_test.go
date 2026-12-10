@@ -62,6 +62,28 @@ func TestCheckFixtures(t *testing.T) {
 	}
 }
 
+func TestParseRejectsInvalidChecks(t *testing.T) {
+	valid := "id: x\nversion: 1\ntitle: t\nseverity: low\nwhen: 'true'\n" +
+		"explain: e\nfinding_key: [h]\nmatch:\n  - { var: h, type: Hostname }\n"
+	if _, err := Parse([]byte(valid)); err != nil {
+		t.Fatalf("valid check rejected: %v", err)
+	}
+	invalid := map[string]string{
+		"unknown field":  valid + "surprise: 1\n",
+		"non-bool when":  strings.Replace(valid, "when: 'true'", "when: '1 + 1'", 1),
+		"bad severity":   strings.Replace(valid, "severity: low", "severity: huge", 1),
+		"unbound from":   valid + "  - { var: c, from: nope, edge: E }\n",
+		"bad requires":   valid + "requires: [h]\n",
+		"unbound key":    strings.Replace(valid, "finding_key: [h]", "finding_key: [z]", 1),
+		"broken explain": strings.Replace(valid, "explain: e", "explain: '{{.h'", 1),
+	}
+	for name, text := range invalid {
+		if _, err := Parse([]byte(text)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
 func runFixture(t *testing.T, current *Check, fixturePath string) []string {
 	t.Helper()
 	data, err := os.ReadFile(fixturePath)
@@ -115,26 +137,4 @@ func buildFixtureGraph(t *testing.T, loaded fixture) *graph.Graph {
 		g.AddEdge(from, edge[1], to)
 	}
 	return g
-}
-
-func TestParseRejectsInvalidChecks(t *testing.T) {
-	valid := "id: x\nversion: 1\ntitle: t\nseverity: low\nwhen: 'true'\n" +
-		"explain: e\nfinding_key: [h]\nmatch:\n  - { var: h, type: Hostname }\n"
-	if _, err := Parse([]byte(valid)); err != nil {
-		t.Fatalf("valid check rejected: %v", err)
-	}
-	invalid := map[string]string{
-		"unknown field":  valid + "surprise: 1\n",
-		"non-bool when":  strings.Replace(valid, "when: 'true'", "when: '1 + 1'", 1),
-		"bad severity":   strings.Replace(valid, "severity: low", "severity: huge", 1),
-		"unbound from":   valid + "  - { var: c, from: nope, edge: E }\n",
-		"bad requires":   valid + "requires: [h]\n",
-		"unbound key":    strings.Replace(valid, "finding_key: [h]", "finding_key: [z]", 1),
-		"broken explain": strings.Replace(valid, "explain: e", "explain: '{{.h'", 1),
-	}
-	for name, text := range invalid {
-		if _, err := Parse([]byte(text)); err == nil {
-			t.Errorf("%s: expected an error", name)
-		}
-	}
 }

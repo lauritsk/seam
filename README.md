@@ -42,8 +42,8 @@ traffic a browser visiting the site would cause.
 
 ```sh
 docker compose up --watch             # rerun the tests every time a file is saved
-docker buildx bake validate           # linters, race-enabled tests, vulnerability scan
 docker buildx bake --check            # Dockerfile build checks
+docker buildx bake validate           # linters, race-enabled tests, vulnerability scan
 docker buildx bake binaries           # build seam for this machine into ./bin
 docker buildx bake ccadb              # refresh CA data from the Common CA Database
 ```

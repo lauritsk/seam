@@ -100,6 +100,21 @@ func handshake(
 	return state, nil
 }
 
+func sanMatch(certificate *x509.Certificate, hostname string) string {
+	for _, name := range certificate.DNSNames {
+		if NormalizeName(name) == hostname {
+			return "exact"
+		}
+	}
+	_, parent, _ := strings.Cut(hostname, ".")
+	for _, name := range certificate.DNSNames {
+		if NormalizeName(name) == "*."+parent {
+			return "wildcard"
+		}
+	}
+	return "none"
+}
+
 func verifyChain(certificates []*x509.Certificate, hostname string) string {
 	intermediates := x509.NewCertPool()
 	for _, certificate := range certificates[1:] {
@@ -178,21 +193,6 @@ func caNode(g *graph.Graph, leaf *x509.Certificate) *graph.Node {
 		})
 	}
 	return node
-}
-
-func sanMatch(certificate *x509.Certificate, hostname string) string {
-	for _, name := range certificate.DNSNames {
-		if NormalizeName(name) == hostname {
-			return "exact"
-		}
-	}
-	_, parent, _ := strings.Cut(hostname, ".")
-	for _, name := range certificate.DNSNames {
-		if NormalizeName(name) == "*."+parent {
-			return "wildcard"
-		}
-	}
-	return "none"
 }
 
 func tlsFact(name string, value any, kind graph.FactKind, evidence string) graph.Fact {
