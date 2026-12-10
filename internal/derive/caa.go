@@ -1,5 +1,10 @@
 // Package derive computes new facts from facts already in the graph, without any network
 // traffic. Doing this work once, here, keeps checks short and consistent with each other.
+//
+// Call these after every collector has run:
+//
+//   - [EffectiveCAA] links each scan target to the CAA policy that applies to it.
+//   - [LeafCA] records on each endpoint which CA issued the certificate it presents.
 package derive
 
 import (

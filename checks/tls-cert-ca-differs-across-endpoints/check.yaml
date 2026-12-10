@@ -1,0 +1,34 @@
+id: tls-cert-ca-differs-across-endpoints
+version: 1
+title: Servers for one hostname present certificates from different CAs
+# Each pair of endpoints is compared once, because ep1 must sort before ep2. A hostname
+# with a single endpoint still matches, with ep1 and ep2 bound to the same endpoint. That
+# match passes, or gives unknown when the handshake failed.
+#
+# The CA comes from the leaf_ca fact that the derive package records on each endpoint.
+# Following the PRESENTS and ISSUED_BY edges here instead would skip an endpoint that has
+# no certificate, and the check could pass without having looked at it.
+match:
+  - { var: h, type: Hostname }
+  - { var: ep1, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+  - { var: ip1, from: ep1, edge: AT_IP, type: IP }
+  - { var: ep2, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+  - { var: ip2, from: ep2, edge: AT_IP, type: IP }
+requires:
+  - ep1.leaf_ca
+  - ep2.leaf_ca
+when: ep1.key < ep2.key && ep1.leaf_ca != ep2.leaf_ca
+severity: medium
+finding_key: [h]
+explain: >-
+  The server at {{.ip1.key}} presents a certificate for {{.h.key}} from {{.ep1.leaf_ca}},
+  but the server at {{.ip2.key}} presents one from {{.ep2.leaf_ca}}. Servers for one site
+  normally get their certificates the same way. A different CA usually means one of them
+  is managed separately or was forgotten, so its certificate may not be renewed in time.
+fix:
+  - >-
+    Find out which of {{.ip1.key}} and {{.ip2.key}} is the server you maintain, and set up
+    the other one to get its certificate the same way.
+  - >-
+    If one of them no longer hosts {{.h.key}}, remove its address from the DNS records of
+    {{.h.key}}.
