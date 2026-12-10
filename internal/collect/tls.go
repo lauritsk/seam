@@ -151,6 +151,8 @@ func certificateNode(g *graph.Graph, certificate *x509.Certificate) *graph.Node 
 	for name, value := range facts {
 		node.AddFact(tlsFact(name, value, graph.FactDeclared, evidence))
 	}
+	days := int(time.Until(certificate.NotAfter) / (24 * time.Hour))
+	node.AddFact(tlsFact("expires_in_days", days, graph.FactDerived, ""))
 	return node
 }
 

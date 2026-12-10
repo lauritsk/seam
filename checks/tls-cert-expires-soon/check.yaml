@@ -1,0 +1,23 @@
+id: tls-cert-expires-soon
+version: 1
+title: Live certificate has expired or expires within 14 days
+match:
+  - { var: h, type: Hostname }
+  - { var: ep, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+  - { var: cert, from: ep, edge: PRESENTS, type: Certificate }
+requires:
+  - cert.expires_in_days
+  - cert.not_after
+when: cert.expires_in_days < 14
+severity: medium
+finding_key: [h, cert]
+explain: >-
+  {{.h.key}} serves a certificate that
+  {{if lt .cert.expires_in_days 0}}expired on {{.cert.not_after}}{{else}}expires on
+  {{.cert.not_after}}, {{.cert.expires_in_days}} days after the scan{{end}}. Automatic
+  renewal usually replaces a certificate about 30 days before it expires, so renewal has
+  probably stopped working.
+fix:
+  - >-
+    Find out why renewal for {{.h.key}} failed, renew the certificate, and make sure every
+    server for {{.h.key}} loads the new one.

@@ -1,0 +1,19 @@
+id: tls-cert-hostname-mismatch
+version: 1
+title: Server presents a certificate that does not cover the hostname
+match:
+  - { var: h, type: Hostname }
+  - { var: ep, from: h, edge: HAS_ENDPOINT, type: Endpoint }
+  - { var: ip, from: ep, edge: AT_IP, type: IP }
+requires:
+  - ep.san_match
+when: ep.san_match == "none"
+severity: high
+finding_key: [h]
+explain: >-
+  The server at {{.ip.key}} answers for {{.h.key}} with a certificate that does not
+  include that name, so browsers show a security warning instead of the site.
+fix:
+  - >-
+    Install a certificate that covers {{.h.key}} on the server at {{.ip.key}}, or remove
+    {{.ip.key}} from the DNS records of {{.h.key}} if that server no longer hosts it.
