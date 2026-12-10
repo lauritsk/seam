@@ -11,9 +11,10 @@ of reporting a pass.
 
 ## Install
 
-Each [release](https://github.com/lauritsk/seam/releases/latest) has a binary for Linux
-and macOS on amd64 and arm64, named `seam-<os>-<arch>`. Download the one for your system
-and make it executable:
+Each [release](https://github.com/lauritsk/seam/releases/latest) from 0.2.0 on has a
+binary for Linux and macOS on amd64 and arm64, named `seam-<os>-<arch>`. Release 0.1.0
+has no binaries, so use Go or the container image for that version. Download the binary
+for your system and make it executable:
 
 ```sh
 curl -LO https://github.com/lauritsk/seam/releases/latest/download/seam-linux-amd64
@@ -34,7 +35,7 @@ docker run --rm ghcr.io/lauritsk/seam:0.1.0 scan example.com
 
 `seam --version` prints the version you have.
 
-Each release also has a `SHA256SUMS` file with the SHA-256 checksum of every binary.
+Each release with binaries also has a `SHA256SUMS` file with the SHA-256 checksum of every binary.
 Download it into the same folder as your binary to check that the download is complete
 and unchanged:
 
@@ -335,20 +336,34 @@ images. Pulling images from `dhi.io` needs the repository secrets `DHI_USERNAME`
 
 ## Releasing
 
-Before merging a release pull request, refresh the CA data that seam embeds. Commit
-any changes to `main` so the release includes them.
+Releases are made with [Release Please](https://github.com/googleapis/release-please).
+It reads the commit messages on `main`, works out the next version, and keeps a release
+pull request open that updates `CHANGELOG.md` for that version. So write commit messages
+using [Conventional Commits](https://www.conventionalcommits.org/).
 
-```sh
-docker buildx bake ccadb
-```
+### Make a release
 
-Release Please uses commit messages on `main` to propose a version and update
-`CHANGELOG.md` in a release pull request. Write commit messages using Conventional
-Commits. [Conventional Commits specification](https://www.conventionalcommits.org/)
-Check the proposed version and changelog, then merge the pull request after CI passes.
-Release Please publishes a GitHub release with a tag such as `v0.1.0`. The
-`release` workflow builds from that tag. Once it succeeds, the release includes
-the following artifacts.
+1. Refresh the CA data that seam embeds, and commit any changes to `main` so the
+   release includes them:
+
+   ```sh
+   docker buildx bake ccadb
+   ```
+
+2. Open the release pull request, which has a title such as
+   `chore(main): release 0.2.0`. Check the version and the changelog, then merge it
+   after CI passes.
+3. Release Please creates a draft release for the new version and pushes its tag, such
+   as `v0.2.0`. A draft release is only visible to maintainers, and it can still be
+   changed.
+4. The tag starts the `release` workflow, which you can follow in the **Actions** tab.
+   It builds the image and the binaries, signs them, and attaches the binaries and
+   `SHA256SUMS` to the draft. Its last step publishes the draft.
+
+The files go on the draft first because releases in this repository are immutable.
+Once a release is published, nobody can add or replace its files or move its tag.
+
+Once the workflow succeeds, the release includes the following artifacts.
 
 - An image at `ghcr.io/lauritsk/seam` for `linux/amd64` and `linux/arm64`
   with a software bill of materials (SBOM). For `v0.1.0`, the image tags are
@@ -360,13 +375,35 @@ the following artifacts.
 
 The same tag is the version of the [GitHub Action](#github-action), which downloads the
 binaries from the release with that tag. Workflows that use the action at a new tag fail
-until the `release` workflow has attached the binaries.
+until the `release` workflow has published the release.
 
-Release Please defaults to `1.0.0` for the first release. To choose another
-version, add a footer such as `Release-As: 0.1.0` to a commit on `main`.
-When squash-merging a pull request, keep the footer in the final squash commit
-message. Release Please reads the commit on `main`, not the pull request description.
+`v0.1.0` was published before releases worked this way. It has the image, but no
+binaries or `SHA256SUMS`, and it can't be changed. `0.2.0` is the first release with
+binaries.
+
+Release Please reads its settings from `release-please-config.json`. The file
+`.release-please-manifest.json` holds the last released version. Each release pull
+request updates it, so don't edit it by hand.
+
+To choose a version other than the one Release Please proposes, add a footer such as
+`Release-As: 1.0.0` to a commit on `main`. When squash-merging a pull request, keep
+the footer in the final squash commit message. Release Please reads the commit on
+`main`, not the pull request description.
 [Release Please version overrides](https://github.com/googleapis/release-please#how-do-i-change-the-version-number)
+
+### When the release workflow fails
+
+If the workflow fails, the release stays a draft and users can't see it. The image
+may already be in the registry, because the workflow pushes it before it builds the
+binaries.
+
+- If the cause was temporary, such as a network error, open the failed run in the
+  **Actions** tab and choose **Re-run jobs**.
+- If the cause needs a change to the code or the workflow, a re-run won't help,
+  because it uses the files from the tagged commit. Delete the draft with
+  `gh release delete <tag>`, for example `gh release delete v0.2.0`. The tag stays,
+  because release tags can't be deleted or moved. Then merge the fix to `main`, and
+  Release Please opens a pull request for the next version, such as `0.2.1`.
 
 ### Set up Release Please
 
