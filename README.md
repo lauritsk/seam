@@ -171,13 +171,18 @@ every action the workflows use. After you change a `uses:` line, update that fil
 extension.
 
 Dependabot opens pull requests for new versions of the actions, Go modules, and base
-images, and a weekly workflow opens one when the CA data changes. Pulling images from
-`dhi.io` needs the repository secrets `DHI_USERNAME` and `DHI_TOKEN`, set for both Actions
-and Dependabot.
+images. Pulling images from `dhi.io` needs the repository secrets `DHI_USERNAME` and
+`DHI_TOKEN`, set for both Actions and Dependabot.
 
 ## Releasing
 
-Push a tag such as `v0.1.0` on a commit that passed CI. The release workflow then:
+First refresh the CA data, which is built into seam, and commit it if it changed:
+
+```sh
+docker buildx bake ccadb
+```
+
+Then push a tag such as `v0.1.0` on a commit that passed CI. The release workflow:
 
 - Pushes the image to `ghcr.io/lauritsk/seam` for linux/amd64 and linux/arm64, tagged
   `0.1.0`, `0.1`, and `latest`, with a list of the software it contains (an SBOM).
