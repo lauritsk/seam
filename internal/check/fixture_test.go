@@ -84,6 +84,27 @@ func TestParseRejectsInvalidChecks(t *testing.T) {
 	}
 }
 
+func TestUnknownNamesCollectionError(t *testing.T) {
+	text := "id: x\nversion: 1\ntitle: t\nseverity: low\nwhen: 'true'\nexplain: e\n" +
+		"finding_key: [ep]\nrequires: [ep.san_match]\nmatch:\n  - { var: ep, type: Endpoint }\n"
+	current, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := graph.New()
+	g.AddNode("Endpoint", "a").AddFact(graph.Fact{
+		Name: "tls_status", Value: "error: EOF", Kind: graph.FactObserved, Source: "test",
+	})
+	findings, err := Run(g, []*Check{current})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `Not evaluated: missing ep.san_match because ep.tls_status is "error: EOF"`
+	if findings[0].Explanation != want {
+		t.Errorf("got %q, want %q", findings[0].Explanation, want)
+	}
+}
+
 func runFixture(t *testing.T, current *Check, fixturePath string) []string {
 	t.Helper()
 	data, err := os.ReadFile(fixturePath)

@@ -12,7 +12,9 @@ import (
 	"bytes"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"text/template"
@@ -374,10 +376,14 @@ func (c *Check) evaluate(match []*graph.Node) Finding {
 		variables[step.Var] = match[index].Attributes()
 		finding.Bindings[step.Var] = match[index].ID
 	}
-	finding.Missing = c.missingFacts(match)
-	if len(finding.Missing) > 0 {
+	missing, reasons := c.missingFacts(match)
+	if len(missing) > 0 {
 		finding.Result = ResultUnknown
-		finding.Explanation = "Not evaluated: missing " + strings.Join(finding.Missing, ", ")
+		finding.Missing = missing
+		finding.Explanation = "Not evaluated: missing " + strings.Join(missing, ", ")
+		if len(reasons) > 0 {
+			finding.Explanation += " because " + strings.Join(reasons, " and ")
+		}
 		return finding
 	}
 	output, _, err := c.condition.Eval(variables)
@@ -406,15 +412,31 @@ func (c *Check) findingKey(match []*graph.Node) string {
 	return strings.Join(parts, " ")
 }
 
-func (c *Check) missingFacts(match []*graph.Node) []string {
-	var missing []string
+// missingFacts also returns the errors that collectors recorded on the nodes lacking a fact,
+// as "error: ..." values of facts named "*_status". They usually explain the gap.
+func (c *Check) missingFacts(match []*graph.Node) ([]string, []string) {
+	var missing, reasons []string
+	explained := map[string]bool{}
 	for _, required := range c.Requires {
 		name, fact, _ := strings.Cut(required, ".")
-		if _, present := match[c.varIndex[name]].Value(fact); !present {
-			missing = append(missing, required)
+		node := match[c.varIndex[name]]
+		if _, present := node.Value(fact); present {
+			continue
+		}
+		missing = append(missing, required)
+		if explained[name] {
+			continue
+		}
+		explained[name] = true
+		attributes := node.Attributes()
+		for _, key := range slices.Sorted(maps.Keys(attributes)) {
+			value, isText := attributes[key].(string)
+			if strings.HasSuffix(key, "_status") && isText && strings.HasPrefix(value, "error: ") {
+				reasons = append(reasons, fmt.Sprintf("%s.%s is %q", name, key, value))
+			}
 		}
 	}
-	return missing
+	return missing, reasons
 }
 
 func (c *Check) render(finding *Finding, variables map[string]any) error {
