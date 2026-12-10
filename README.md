@@ -25,39 +25,47 @@ docker compose run --rm seam scan example.com
 ```
 
 ```
-seam scan [-all] [-baseline file] [-checks directory] [-resolver host:port]
-          [-timeout 5s] [-json file] [-html file] hostname...
+seam scan [flags] hostname...
 ```
+
+Flags may come before or after the hostnames, and `seam scan --help` lists them.
 
 | Flag | Description |
 | --- | --- |
-| `-all` | Also list passed checks. By default only failures and unknowns are listed. |
-| `-baseline` | Compare with an earlier `-json` file. Only new failures change the exit status. |
-| `-checks` | Also run your own checks from a directory. See [Writing checks](#writing-checks). |
-| `-resolver` | DNS resolver to query. Defaults to the first resolver in `/etc/resolv.conf`. |
-| `-timeout` | Time limit for each DNS query and TLS handshake. Defaults to 5s, at most 1m. |
-| `-json` | Write the findings, the full graph, and the raw evidence as JSON. |
-| `-html` | Write a self-contained HTML report. |
+| `--all` | Also list passed checks. By default only failures and unknowns are listed. |
+| `--baseline file` | Compare with an earlier scan saved as JSON. Only new failures change the exit status. |
+| `--checks directory` | Also run your own checks. See [Writing checks](#writing-checks). |
+| `-o`, `--output format[=file]` | Write `text` (the default), `json`, or `html`. Repeat it for several outputs. |
+| `--resolver host:port` | DNS resolver to query. Defaults to the first resolver in `/etc/resolv.conf`. |
+| `--timeout duration` | Time limit for each DNS query and TLS handshake. Defaults to 5s, at most 1m. |
 
-seam exits with status 0 when no check failed, 1 when it could not run, and 2 when at least
-one check failed, so it can alert you from cron or CI. Unknown results do not change the
+Without `=file`, an output goes to standard output, so `seam scan -o json example.com | jq`
+works. The JSON holds the findings, the full graph, and the raw evidence. The HTML report is
+a single file that loads nothing from the network. For example, this prints the text report
+and also saves an HTML report:
+
+```sh
+seam scan -o text -o html=report.html example.com
+```
+
+seam exits with status 0 when no check failed, 1 when at least one check failed, and 2 when
+it could not run, so it can alert you from cron or CI. Unknown results do not change the
 exit status.
 
 For scheduled scans, compare each run with the previous one, so you are alerted once when
 something breaks instead of on every run:
 
 ```sh
-seam scan -baseline last.json -json last.json example.com
+seam scan --baseline last.json -o text -o json=last.json example.com
 ```
 
-With `-baseline`, seam marks new failures, lists failures that went away, and exits with
-status 2 only when there is a new failure. On the first run the file does not exist yet, so
+With `--baseline`, seam marks new failures, lists failures that went away, and exits with
+status 1 only when there is a new failure. On the first run the file does not exist yet, so
 every failure counts as new.
 
 A scan sends ordinary DNS queries, completes one TLS handshake per address, requests the
 home page over HTTP and HTTPS, and fetches the MTA-STS policy file if the domain announces
-one. That is the same traffic a browser or a
-sending mail server would cause. seam scans up to 8 hostnames at a time, with at most one
+one. That is the same traffic a browser or a sending mail server would cause. seam scans up to 8 hostnames at a time, with at most one
 TLS handshake to the same IP address at once.
 
 ## Checks
@@ -112,9 +120,9 @@ fix:
   - Turn on TLS 1.2 and 1.3 on the servers for {{.h.key}}.
 ```
 
-Run it with `seam scan -checks my-checks example.com`. The `Definition` type in
+Run it with `seam scan --checks my-checks example.com`. The `Definition` type in
 `internal/check` documents every field, and the built-in checks in `checks/` are working
-examples. Use `-json` to see the nodes, edges, and facts a scan records.
+examples. Use `-o json` to see the nodes, edges, and facts a scan records.
 
 ## Development
 

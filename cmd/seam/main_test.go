@@ -28,3 +28,20 @@ func TestParseTargets(t *testing.T) {
 		}
 	}
 }
+
+// Goal: bad --output values fail before the scan, not after it has run.
+// Method: valid and invalid combinations of --output values.
+func TestCheckOutputs(t *testing.T) {
+	valid := [][]string{{"text"}, {"json"}, {"text", "json=a.json", "html=a.html"}}
+	for _, outputs := range valid {
+		if err := checkOutputs(outputs); err != nil {
+			t.Errorf("%q: %v", outputs, err)
+		}
+	}
+	invalid := [][]string{{"xml"}, {"text", "json"}}
+	for _, outputs := range invalid {
+		if err := checkOutputs(outputs); err == nil {
+			t.Errorf("%q: expected an error", outputs)
+		}
+	}
+}

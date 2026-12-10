@@ -10,44 +10,47 @@
 //
 //	seam scan [flags] hostname...
 //
-// The flags are:
+// Flags may come before or after the hostnames. The flags are:
 //
-//	-all
+//	--all
 //		Also list the checks that passed. By default only failures and checks that
 //		could not decide are listed.
-//	-baseline file
-//		Compare with an earlier scan saved with -json. New failures are marked, failures
-//		that went away are listed, and only new failures change the exit status. A
-//		missing file counts as a scan with no failures.
-//	-checks directory
+//	--baseline file
+//		Compare with an earlier scan saved with -o json=file. New failures are marked,
+//		failures that went away are listed, and only new failures change the exit status.
+//		A missing file counts as a scan with no failures.
+//	--checks directory
 //		Also run the checks in this directory, each in its own <id>/check.yaml. The
 //		check package documents the file format. A check may not reuse the ID of a
 //		built-in check.
-//	-resolver host:port
+//	-o, --output format[=file]
+//		Write the results in this format: text (the default), json, or html. Without
+//		=file the output goes to standard output. Repeat the flag to write several
+//		formats, at most one of them to standard output. The json format holds the
+//		findings, the full graph, and the raw evidence. The html format is a
+//		self-contained page.
+//	--resolver host:port
 //		Query this DNS resolver. The default is the first resolver in
 //		/etc/resolv.conf, or 1.1.1.1:53 if there is none.
-//	-timeout duration
+//	--timeout duration
 //		Time limit for each DNS query and TLS handshake. The default is 5s, and the
 //		maximum is 1m.
-//	-json file
-//		Write the findings, the full graph, and the raw evidence as JSON.
-//	-html file
-//		Write a self-contained HTML report.
+//	-h, --help
+//		Show this help.
 //
 // Scanning sends ordinary DNS queries, completes one TLS handshake per address, requests the
 // home page over HTTP and HTTPS, and fetches the MTA-STS policy file if the domain announces
 // one: the same traffic a browser or a sending mail server would cause. seam scans up to 8
 // hostnames at a time, with at most one TLS handshake to the same IP address at once.
 //
-// The exit status is 0 when no check failed, 1 when seam could not run, and 2 when at
-// least one check failed. With -baseline, the status is 2 only when a check fails that did
-// not fail in the baseline. Unknown results do not change the exit status.
+// The exit status is 0 when no check failed, 1 when at least one check failed, and 2 when
+// seam could not run. With --baseline, the status is 1 only when a check fails that did not
+// fail in the baseline. Unknown results do not change the exit status.
 package main
 
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -59,6 +62,7 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+	"github.com/spf13/pflag"
 
 	"github.com/lauritsk/seam/checks"
 	"github.com/lauritsk/seam/internal/check"
@@ -73,8 +77,7 @@ const (
 	// maxParallelTargets keeps a large scan from opening hundreds of connections at once.
 	maxParallelTargets = 8
 	resolverFallback   = "1.1.1.1:53"
-	usage              = "usage: seam scan [-all] [-baseline file] [-checks directory] " +
-		"[-resolver host:port] [-timeout 5s] [-json file] [-html file] hostname..."
+	usage              = "usage: seam scan [flags] hostname..."
 )
 
 // errChecksFailed reports that the scan completed and at least one check failed.
@@ -83,69 +86,135 @@ var errChecksFailed = errors.New("checks failed")
 func main() {
 	err := run(os.Args[1:])
 	if errors.Is(err, errChecksFailed) {
-		os.Exit(2)
+		os.Exit(1)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "seam:", err)
-		os.Exit(1)
+		os.Exit(2)
 	}
 }
 
 func run(arguments []string) error {
+	if len(arguments) > 0 && slices.Contains([]string{"-h", "--help", "help"}, arguments[0]) {
+		fmt.Println(usage + "\nRun seam scan --help for the flags.")
+		return nil
+	}
 	if len(arguments) == 0 || arguments[0] != "scan" {
 		return errors.New(usage)
 	}
-	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
-	all := flags.Bool("all", false, "also list the checks that passed")
-	checksDirectory := flags.String("checks", "",
-		"also run the checks in `directory`, each in <id>/check.yaml")
-	baselinePath := flags.String("baseline", "",
-		"compare with an earlier scan saved with -json to `file`")
-	resolver := flags.String("resolver", "",
-		"query this DNS resolver, as `host:port` (default from /etc/resolv.conf)")
-	timeout := flags.Duration("timeout", 5*time.Second,
-		"time limit for each DNS query and TLS handshake, at most 1m")
-	jsonPath := flags.String("json", "",
-		"write the findings, graph, and evidence as JSON to `file`")
-	htmlPath := flags.String("html", "", "write a self-contained HTML report to `file`")
-	if err := flags.Parse(arguments[1:]); err != nil {
-		return err
+	options, targets, err := parseFlags(arguments[1:])
+	if errors.Is(err, pflag.ErrHelp) {
+		return nil
 	}
-	targets, err := parseTargets(flags.Args())
 	if err != nil {
 		return err
 	}
-	if *timeout <= 0 || *timeout > time.Minute {
-		return errors.New("timeout must be greater than 0 and at most 1m")
+	if options.resolver == "" {
+		options.resolver = systemResolver()
 	}
-	if *resolver == "" {
-		*resolver = systemResolver()
-	}
-	loaded, err := loadChecks(*checksDirectory)
+	loaded, err := loadChecks(options.checksDirectory)
 	if err != nil {
 		return err
 	}
 	var baseline []check.Finding
-	if *baselinePath != "" {
-		if baseline, err = readFindings(*baselinePath); err != nil {
+	if options.baselinePath != "" {
+		if baseline, err = readFindings(options.baselinePath); err != nil {
 			return err
 		}
 	}
 
-	scan, err := scanTargets(targets, loaded, *resolver, *timeout)
+	scan, err := scanTargets(targets, loaded, options.resolver, options.timeout)
 	if err != nil {
 		return err
 	}
 	added, removed := report.Changes(baseline, scan.Findings)
-	printSummary(scan, *all, *baselinePath != "", added, removed)
-	if err := writeFile(*jsonPath, scan, report.WriteJSON); err != nil {
-		return err
-	}
-	if err := writeFile(*htmlPath, scan, report.WriteHTML); err != nil {
+	text := summary(scan, options.all, options.baselinePath != "", added, removed)
+	if err := writeOutputs(options.outputs, scan, text); err != nil {
 		return err
 	}
 	if len(added) > 0 {
 		return errChecksFailed
+	}
+	return nil
+}
+
+type options struct {
+	all             bool
+	baselinePath    string
+	checksDirectory string
+	outputs         []string
+	resolver        string
+	timeout         time.Duration
+}
+
+// parseFlags parses the arguments that follow "seam scan" and returns the options and the
+// hostnames to scan. It returns pflag.ErrHelp after printing the help for -h or --help.
+func parseFlags(arguments []string) (options, []string, error) {
+	var chosen options
+	flags := pflag.NewFlagSet("scan", pflag.ContinueOnError)
+	flags.Usage = func() {
+		fmt.Fprintf(os.Stderr, "%s\n\nFlags:\n%s", usage, flags.FlagUsages())
+	}
+	flags.BoolVar(&chosen.all, "all", false, "also list the checks that passed")
+	flags.StringVar(&chosen.baselinePath, "baseline", "",
+		"compare with an earlier scan saved with -o json=`file`")
+	flags.StringVar(&chosen.checksDirectory, "checks", "",
+		"also run the checks in `directory`, each in <id>/check.yaml")
+	flags.StringArrayVarP(&chosen.outputs, "output", "o", []string{"text"},
+		"write `format[=file]`, one of text, json, or html; repeatable")
+	flags.StringVar(&chosen.resolver, "resolver", "",
+		"query the DNS resolver at `host:port` (default from /etc/resolv.conf)")
+	flags.DurationVar(&chosen.timeout, "timeout", 5*time.Second,
+		"time limit for each DNS query and TLS handshake, at most 1m")
+	if err := flags.Parse(arguments); err != nil {
+		return options{}, nil, err
+	}
+	targets, err := parseTargets(flags.Args())
+	if err != nil {
+		return options{}, nil, err
+	}
+	if chosen.timeout <= 0 || chosen.timeout > time.Minute {
+		return options{}, nil, errors.New("--timeout must be greater than 0 and at most 1m")
+	}
+	return chosen, targets, checkOutputs(chosen.outputs)
+}
+
+// writeOutputs writes scan once for each --output value, which checkOutputs has already
+// accepted. text is the finished text report, because it depends on the command-line
+// options.
+func writeOutputs(outputs []string, scan report.Scan, text string) error {
+	writers := map[string]func(io.Writer, report.Scan) error{
+		"text": func(w io.Writer, _ report.Scan) error {
+			_, err := io.WriteString(w, text)
+			return err
+		},
+		"json": report.WriteJSON,
+		"html": report.WriteHTML,
+	}
+	for _, output := range outputs {
+		format, path, _ := strings.Cut(output, "=")
+		if err := writeOutput(path, scan, writers[format]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkOutputs reports an unknown --output format, or more than one output without a file.
+func checkOutputs(outputs []string) error {
+	toStdout := 0
+	for _, output := range outputs {
+		format, path, _ := strings.Cut(output, "=")
+		if !slices.Contains([]string{"text", "json", "html"}, format) {
+			return fmt.Errorf("--output %q: the format must be text, json, or html", output)
+		}
+		if path == "" {
+			toStdout++
+		}
+	}
+	if toStdout > 1 {
+		return errors.New("only one --output can go to standard output; " +
+			"give the others a file, as format=file")
 	}
 	return nil
 }
@@ -291,11 +360,13 @@ func scanTarget(client *collect.DNSClient, target string, timeout time.Duration)
 	return g
 }
 
-func printSummary(scan report.Scan, all bool, compared bool, added, removed []string) {
+// summary returns the text report: one entry per finding, then the totals.
+func summary(scan report.Scan, all bool, compared bool, added, removed []string) string {
+	var out strings.Builder
 	for _, finding := range scan.Findings {
 		if finding.Result == check.ResultPass {
 			if all {
-				fmt.Printf("%-13s %s\n", "PASS", finding.Key)
+				fmt.Fprintf(&out, "%-13s %s\n", "PASS", finding.Key)
 			}
 			continue
 		}
@@ -306,13 +377,13 @@ func printSummary(scan report.Scan, all bool, compared bool, added, removed []st
 				label += " NEW"
 			}
 		}
-		fmt.Printf("%-13s %s\n", label, finding.Title)
-		fmt.Printf("              %s\n", finding.Key)
+		fmt.Fprintf(&out, "%-13s %s\n", label, finding.Title)
+		fmt.Fprintf(&out, "              %s\n", finding.Key)
 		if finding.Explanation != "" {
-			fmt.Printf("              %s\n", finding.Explanation)
+			fmt.Fprintf(&out, "              %s\n", finding.Explanation)
 		}
 		for _, fix := range finding.Fixes {
-			fmt.Printf("              fix: %s\n", fix)
+			fmt.Fprintf(&out, "              fix: %s\n", fix)
 		}
 	}
 	skipped := 0
@@ -324,25 +395,27 @@ func printSummary(scan report.Scan, all bool, compared bool, added, removed []st
 		}
 	}
 	if skipped > 0 {
-		fmt.Printf("\nIPv6 addresses skipped because this machine has no IPv6 route: %d\n",
+		fmt.Fprintf(&out, "\nIPv6 addresses skipped because this machine has no IPv6 route: %d\n",
 			skipped)
 	}
 	for _, key := range removed {
-		fmt.Printf("%-13s %s\n", "NO LONGER FAILING", key)
+		fmt.Fprintf(&out, "%-13s %s\n", "NO LONGER FAILING", key)
 	}
 	counts := report.Counts(scan.Findings)
 	if compared {
-		fmt.Printf("\nCompared with the baseline: %d new, %d no longer failing\n",
+		fmt.Fprintf(&out, "\nCompared with the baseline: %d new, %d no longer failing\n",
 			len(added), len(removed))
 	}
-	fmt.Printf("\n%d failed, %d unknown, %d passed · %d nodes, %d edges\n",
+	fmt.Fprintf(&out, "\n%d failed, %d unknown, %d passed · %d nodes, %d edges\n",
 		counts[check.ResultFail], counts[check.ResultUnknown], counts[check.ResultPass],
 		len(scan.Graph.Nodes), len(scan.Graph.Edges))
+	return out.String()
 }
 
-func writeFile(path string, scan report.Scan, write func(io.Writer, report.Scan) error) error {
+// writeOutput writes scan to the file at path, or to standard output if path is empty.
+func writeOutput(path string, scan report.Scan, write func(io.Writer, report.Scan) error) error {
 	if path == "" {
-		return nil
+		return write(os.Stdout, scan)
 	}
 	file, err := os.Create(path)
 	if err != nil {
