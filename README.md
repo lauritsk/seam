@@ -25,12 +25,14 @@ docker compose run --rm seam scan example.com
 ```
 
 ```
-seam scan [-all] [-resolver host:port] [-timeout 5s] [-json file] [-html file] hostname...
+seam scan [-all] [-baseline file] [-resolver host:port] [-timeout 5s]
+          [-json file] [-html file] hostname...
 ```
 
 | Flag | Description |
 | --- | --- |
 | `-all` | Also list passed checks. By default only failures and unknowns are listed. |
+| `-baseline` | Compare with an earlier `-json` file. Only new failures change the exit status. |
 | `-resolver` | DNS resolver to query. Defaults to the first resolver in `/etc/resolv.conf`. |
 | `-timeout` | Time limit for each DNS query and TLS handshake. Defaults to 5s, at most 1m. |
 | `-json` | Write the findings, the full graph, and the raw evidence as JSON. |
@@ -39,6 +41,17 @@ seam scan [-all] [-resolver host:port] [-timeout 5s] [-json file] [-html file] h
 seam exits with status 0 when no check failed, 1 when it could not run, and 2 when at least
 one check failed, so it can alert you from cron or CI. Unknown results do not change the
 exit status.
+
+For scheduled scans, compare each run with the previous one, so you are alerted once when
+something breaks instead of on every run:
+
+```sh
+seam scan -baseline last.json -json last.json example.com
+```
+
+With `-baseline`, seam marks new failures, lists failures that went away, and exits with
+status 2 only when there is a new failure. On the first run the file does not exist yet, so
+every failure counts as new.
 
 A scan sends ordinary DNS queries, completes one TLS handshake per address, and fetches the
 MTA-STS policy file if the domain announces one. That is the same traffic a browser or a

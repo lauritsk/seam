@@ -38,6 +38,35 @@ func WriteHTML(w io.Writer, scan Scan) error {
 	return page.Execute(w, scan)
 }
 
+// Changes compares the failures of two scans by finding key. added lists the keys that fail
+// in current but did not fail in baseline. removed lists the keys that failed in baseline
+// but do not fail in current, either because the problem was fixed or because seam could
+// not check it this time.
+func Changes(baseline []check.Finding, current []check.Finding) (added, removed []string) {
+	before, after := failingKeys(baseline), failingKeys(current)
+	for _, finding := range current {
+		if after[finding.Key] && !before[finding.Key] {
+			added = append(added, finding.Key)
+		}
+	}
+	for _, finding := range baseline {
+		if before[finding.Key] && !after[finding.Key] {
+			removed = append(removed, finding.Key)
+		}
+	}
+	return added, removed
+}
+
+func failingKeys(findings []check.Finding) map[string]bool {
+	keys := map[string]bool{}
+	for _, finding := range findings {
+		if finding.Result == check.ResultFail {
+			keys[finding.Key] = true
+		}
+	}
+	return keys
+}
+
 // Counts returns how many findings have each result.
 func Counts(findings []check.Finding) map[string]int {
 	counts := map[string]int{}

@@ -15,6 +15,10 @@
 //	-all
 //		Also list the checks that passed. By default only failures and checks that
 //		could not decide are listed.
+//	-baseline file
+//		Compare with an earlier scan saved with -json. New failures are marked, failures
+//		that went away are listed, and only new failures change the exit status. A
+//		missing file counts as a scan with no failures.
 //	-resolver host:port
 //		Query this DNS resolver. The default is the first resolver in
 //		/etc/resolv.conf, or 1.1.1.1:53 if there is none.
@@ -31,16 +35,20 @@
 // sending mail server would cause.
 //
 // The exit status is 0 when no check failed, 1 when seam could not run, and 2 when at
-// least one check failed. Unknown results do not change the exit status.
+// least one check failed. With -baseline, the status is 2 only when a check fails that did
+// not fail in the baseline. Unknown results do not change the exit status.
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,8 +65,8 @@ import (
 const (
 	maxTargets       = 64
 	resolverFallback = "1.1.1.1:53"
-	usage            = "usage: seam scan [-all] [-resolver host:port] [-timeout 5s] " +
-		"[-json file] [-html file] hostname..."
+	usage            = "usage: seam scan [-all] [-baseline file] [-resolver host:port] " +
+		"[-timeout 5s] [-json file] [-html file] hostname..."
 )
 
 // errChecksFailed reports that the scan completed and at least one check failed.
@@ -81,6 +89,8 @@ func run(arguments []string) error {
 	}
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	all := flags.Bool("all", false, "also list the checks that passed")
+	baselinePath := flags.String("baseline", "",
+		"compare with an earlier scan saved with -json to `file`")
 	resolver := flags.String("resolver", "",
 		"query this DNS resolver, as `host:port` (default from /etc/resolv.conf)")
 	timeout := flags.Duration("timeout", 5*time.Second,
@@ -101,22 +111,44 @@ func run(arguments []string) error {
 	if *resolver == "" {
 		*resolver = systemResolver()
 	}
+	var baseline []check.Finding
+	if *baselinePath != "" {
+		if baseline, err = readFindings(*baselinePath); err != nil {
+			return err
+		}
+	}
 
 	scan, err := scanTargets(targets, *resolver, *timeout)
 	if err != nil {
 		return err
 	}
-	printSummary(scan, *all)
+	added, removed := report.Changes(baseline, scan.Findings)
+	printSummary(scan, *all, *baselinePath != "", added, removed)
 	if err := writeFile(*jsonPath, scan, report.WriteJSON); err != nil {
 		return err
 	}
 	if err := writeFile(*htmlPath, scan, report.WriteHTML); err != nil {
 		return err
 	}
-	if report.Counts(scan.Findings)[check.ResultFail] > 0 {
+	if len(added) > 0 {
 		return errChecksFailed
 	}
 	return nil
+}
+
+func readFindings(path string) ([]check.Finding, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil // The first scheduled run has no baseline yet.
+	}
+	if err != nil {
+		return nil, fmt.Errorf("baseline: %w", err)
+	}
+	var saved report.Scan
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return nil, fmt.Errorf("baseline %s: %w", path, err)
+	}
+	return saved.Findings, nil
 }
 
 func parseTargets(arguments []string) ([]string, error) {
@@ -176,7 +208,7 @@ func scanTargets(targets []string, resolver string, timeout time.Duration) (repo
 	return scan, nil
 }
 
-func printSummary(scan report.Scan, all bool) {
+func printSummary(scan report.Scan, all bool, compared bool, added, removed []string) {
 	for _, finding := range scan.Findings {
 		if finding.Result == check.ResultPass {
 			if all {
@@ -187,6 +219,9 @@ func printSummary(scan report.Scan, all bool) {
 		label := strings.ToUpper(finding.Result)
 		if finding.Result == check.ResultFail {
 			label += " " + finding.Severity
+			if compared && slices.Contains(added, finding.Key) {
+				label += " NEW"
+			}
 		}
 		fmt.Printf("%-13s %s\n", label, finding.Title)
 		fmt.Printf("              %s\n", finding.Key)
@@ -209,7 +244,14 @@ func printSummary(scan report.Scan, all bool) {
 		fmt.Printf("\nIPv6 addresses skipped because this machine has no IPv6 route: %d\n",
 			skipped)
 	}
+	for _, key := range removed {
+		fmt.Printf("%-13s %s\n", "NO LONGER FAILING", key)
+	}
 	counts := report.Counts(scan.Findings)
+	if compared {
+		fmt.Printf("\nCompared with the baseline: %d new, %d no longer failing\n",
+			len(added), len(removed))
+	}
 	fmt.Printf("\n%d failed, %d unknown, %d passed · %d nodes, %d edges\n",
 		counts[check.ResultFail], counts[check.ResultUnknown], counts[check.ResultPass],
 		len(scan.Graph.Nodes), len(scan.Graph.Edges))
