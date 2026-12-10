@@ -99,7 +99,7 @@ func TestUnknownNamesCollectionError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `Not evaluated: missing ep.san_match because ep.tls_status is "error: EOF"`
+	want := "Not evaluated: missing ep.san_match because ep.tls_status failed: EOF"
 	if findings[0].Explanation != want {
 		t.Errorf("got %q, want %q", findings[0].Explanation, want)
 	}

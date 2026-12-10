@@ -437,7 +437,8 @@ func (c *Check) missingFacts(match []*graph.Node) ([]string, []string) {
 		for _, key := range slices.Sorted(maps.Keys(attributes)) {
 			value, isText := attributes[key].(string)
 			if strings.HasSuffix(key, "_status") && isText && strings.HasPrefix(value, "error: ") {
-				reasons = append(reasons, fmt.Sprintf("%s.%s is %q", name, key, value))
+				reasons = append(reasons, fmt.Sprintf("%s.%s failed: %s", name, key,
+					strings.TrimPrefix(value, "error: ")))
 			}
 		}
 	}

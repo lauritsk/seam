@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"strings"
 	"syscall"
 	"time"
@@ -64,8 +65,9 @@ func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
 	site.AddFact(httpFact("hsts", hsts, graph.FactDeclared, evidence))
 }
 
-// dialFirst connects to the first of addresses that accepts a connection, on the port the
-// request asks for.
+// dialFirst returns a dial function for [http.Transport] that ignores the hostname being
+// requested. It connects to the first of addresses that accepts a connection, on the port
+// the request asks for.
 func dialFirst(addresses []*graph.Node, timeout time.Duration) func(
 	context.Context, string, string) (net.Conn, error) {
 	return func(ctx context.Context, _ string, target string) (net.Conn, error) {
@@ -74,21 +76,28 @@ func dialFirst(addresses []*graph.Node, timeout time.Duration) func(
 			return nil, err
 		}
 		dialer := &net.Dialer{Timeout: timeout}
+		var firstErr error // An unreachable IPv6 address must not hide why IPv4 failed.
 		for _, address := range addresses {
-			var connection net.Conn
-			connection, err = dialer.DialContext(ctx, "tcp", net.JoinHostPort(address.Key, port))
+			connection, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(address.Key, port))
 			if err == nil {
 				return connection, nil
 			}
+			if firstErr == nil || errors.Is(firstErr, syscall.ENETUNREACH) {
+				firstErr = err
+			}
 		}
-		return nil, err
+		return nil, firstErr
 	}
 }
 
-// get requests url and stores the status line and headers as evidence. The body is not
+// get requests rawURL and stores the status line and headers as evidence. The body is not
 // read, because only the headers matter.
-func get(g *graph.Graph, client *http.Client, url string) (*http.Response, string, error) {
-	response, err := client.Get(url)
+func get(g *graph.Graph, client *http.Client, rawURL string) (*http.Response, string, error) {
+	response, err := client.Get(rawURL)
+	var requestError *url.Error
+	if errors.As(err, &requestError) {
+		return nil, "", requestError.Err // The Website node already names the URL.
+	}
 	if err != nil {
 		return nil, "", err
 	}
