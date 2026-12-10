@@ -50,8 +50,9 @@ func HTTP(g *graph.Graph, hostname string, timeout time.Duration) {
 		}
 	} else {
 		site.AddFact(httpFact("http_status", response.Status, graph.FactObserved, evidence))
+		// URL schemes are case-insensitive, so "HTTPS://" is an upgrade too.
 		upgraded := response.StatusCode >= 300 && response.StatusCode < 400 &&
-			strings.HasPrefix(response.Header.Get("Location"), "https://")
+			strings.HasPrefix(strings.ToLower(response.Header.Get("Location")), "https://")
 		site.AddFact(httpFact("plain_http_content", !upgraded, graph.FactDerived, evidence))
 	}
 
