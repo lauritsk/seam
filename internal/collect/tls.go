@@ -127,8 +127,18 @@ func handshake(
 }
 
 // inspectionConfig returns a TLS client configuration for recording what a server
-// presents. It accepts any certificate and TLS 1.0 or later, so the handshake completes
-// with a badly set up server too. verifyChain then records a bad certificate as a fact.
+// presents. seam inspects servers rather than trusting them, so it relaxes two settings
+// that a normal client keeps strict:
+//
+//   - It skips certificate verification, so the handshake completes even when the
+//     certificate is expired, untrusted, or for another name. verifyChain then checks the
+//     chain itself and records the result as the chain_valid fact, which checks read.
+//     With verification on, every bad certificate would look like a failed handshake.
+//   - It accepts TLS 1.0 and 1.1, so seam can connect to servers that offer nothing newer
+//     and report them. That is what the tls-legacy-version check looks for.
+//
+// Code scanning flags both settings. They are safe here because seam sends no secrets
+// over these connections. It reads what the server presents and closes the connection.
 func inspectionConfig(serverName string) *tls.Config {
 	return &tls.Config{
 		ServerName:         serverName,
