@@ -1,6 +1,6 @@
 # check=error=true
 
-FROM --platform=$BUILDPLATFORM dhi.io/golang:1.27.5-debian13-dev@sha256:add235f8af7655d3fe477a814b428828dbf21ed0e201953fa3785603e97ab221 AS base
+FROM --platform=$BUILDPLATFORM dhi.io/golang:1.27.5-debian13-dev@sha256:4f8f4c151b5db4a1500c6bdce24baba3b83a1893876d2388b29834592abd0dea AS base
 WORKDIR /src
 
 FROM base AS dev
