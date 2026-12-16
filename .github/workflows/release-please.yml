@@ -20,6 +20,6 @@ jobs:
           permission-pull-requests: write
       # Settings are in release-please-config.json. The App token matters: a tag
       # pushed with GITHUB_TOKEN would not start the release workflow.
-      - uses: googleapis/release-please-action@v5.0.2
+      - uses: googleapis/release-please-action@v5.0.3
         with:
           token: ${{ steps.app-token.outputs.token }}
